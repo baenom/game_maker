@@ -54,7 +54,7 @@ jobs:
 
       - name: Validate BuilderConfig & generate C headers
         run: |
-          python3 scripts/generate_firmware_config.py \
+          python3 esp32-retro-builder/scripts/generate_firmware_config.py \
             --config-b64 "${{ inputs.config_b64 }}" \
             --assets-b64 "${{ inputs.assets_b64 }}" \
             --out-dir "${{ github.workspace }}/build_job"

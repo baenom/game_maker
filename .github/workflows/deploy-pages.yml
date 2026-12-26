@@ -4,7 +4,7 @@ on:
   push:
     branches: ["main"]
     paths:
-      - "frontend/**"
+      - "esp32-retro-builder/frontend/**"
       - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
 
@@ -29,10 +29,10 @@ jobs:
         with:
           node-version: 20
           cache: "npm"
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: esp32-retro-builder/frontend/package-lock.json
 
       - name: Install & Build Frontend
-        working-directory: frontend
+        working-directory: esp32-retro-builder/frontend
         run: |
           npm ci
           npm run build
@@ -43,7 +43,7 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: frontend/dist
+          path: esp32-retro-builder/frontend/dist
 
   deploy:
     environment:
