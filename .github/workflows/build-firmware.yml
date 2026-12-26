@@ -96,7 +96,7 @@ jobs:
               cp /workspace/job/config/ui_assets.h "${TARGET_DIR}/ui_assets.h"
               cd /opt/retro-go
               python3 rg_tool.py --target odroid-go build-img launcher retro-core
-              IMG_FILE=$(ls -t retro-go_*odroid-go*.img *.img 2>/dev/null | head -n 1)
+              IMG_FILE=$(ls -t *.img 2>/dev/null | head -n 1 || true)
               if [ -z "${IMG_FILE}" ]; then
                 echo "ERROR: Built .img firmware file not found!" >&2
                 ls -la
