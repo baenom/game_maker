@@ -25,6 +25,37 @@ ADC1_GPIOS = {32, 33, 34, 35, 36, 39}
 ADC2_GPIOS = {0, 2, 4, 12, 13, 14, 15, 25, 26, 27}
 ALL_ADC_GPIOS = ADC1_GPIOS | ADC2_GPIOS
 
+ESP32_ADC_MAP = {
+    36: ("ADC_UNIT_1", "ADC_CHANNEL_0"),
+    39: ("ADC_UNIT_1", "ADC_CHANNEL_3"),
+    32: ("ADC_UNIT_1", "ADC_CHANNEL_4"),
+    33: ("ADC_UNIT_1", "ADC_CHANNEL_5"),
+    34: ("ADC_UNIT_1", "ADC_CHANNEL_6"),
+    35: ("ADC_UNIT_1", "ADC_CHANNEL_7"),
+    4: ("ADC_UNIT_2", "ADC_CHANNEL_0"),
+    0: ("ADC_UNIT_2", "ADC_CHANNEL_1"),
+    2: ("ADC_UNIT_2", "ADC_CHANNEL_2"),
+    15: ("ADC_UNIT_2", "ADC_CHANNEL_3"),
+    13: ("ADC_UNIT_2", "ADC_CHANNEL_4"),
+    12: ("ADC_UNIT_2", "ADC_CHANNEL_5"),
+    14: ("ADC_UNIT_2", "ADC_CHANNEL_6"),
+    27: ("ADC_UNIT_2", "ADC_CHANNEL_7"),
+    25: ("ADC_UNIT_2", "ADC_CHANNEL_8"),
+    26: ("ADC_UNIT_2", "ADC_CHANNEL_9"),
+}
+
+RETRO_GO_KEY_MAP = {
+    "UP": "RG_KEY_UP",
+    "DOWN": "RG_KEY_DOWN",
+    "LEFT": "RG_KEY_LEFT",
+    "RIGHT": "RG_KEY_RIGHT",
+    "A": "RG_KEY_A",
+    "B": "RG_KEY_B",
+    "START": "RG_KEY_START",
+    "SELECT": "RG_KEY_SELECT",
+    "MENU": "RG_KEY_MENU",
+}
+
 REQUIRED_DISPLAY_PINS = {
     "ILI9341": ["mosi", "sclk", "cs", "dc", "rst", "bl"],
     "VGA": ["r0", "r1", "g0", "g1", "b0", "b1", "hsync", "vsync"],
@@ -131,8 +162,11 @@ def generate_target_config_h(cfg: Dict[str, Any]) -> str:
         f" * Display: {disp_type}",
         " */",
         "#pragma once",
-        '#include "driver/gpio.h"',
+        '#include "../odroid-go/config.h"',
+        '#include "ui_assets.h"',
         "",
+        "#undef RG_TARGET_NAME",
+        f'#define RG_TARGET_NAME  "{_escape_c(project_name.upper())}"',
         f'#define RG_PROJECT_NAME "{_escape_c(project_name)}"',
         f'#define RG_UI_TITLE     "{_escape_c(ui.get("title", "Retro-Go"))}"',
         "",
@@ -143,8 +177,12 @@ def generate_target_config_h(cfg: Dict[str, Any]) -> str:
             [
                 "// Display Driver: ILI9341 SPI TFT (320x240)",
                 "#define RG_DISPLAY_TYPE_ILI9341 1",
-                "#define RG_SCREEN_WIDTH         320",
-                "#define RG_SCREEN_HEIGHT        240",
+                "#undef RG_GPIO_LCD_MOSI",
+                "#undef RG_GPIO_LCD_CLK",
+                "#undef RG_GPIO_LCD_CS",
+                "#undef RG_GPIO_LCD_DC",
+                "#undef RG_GPIO_LCD_RST",
+                "#undef RG_GPIO_LCD_BCKL",
                 f"#define RG_GPIO_LCD_MOSI        GPIO_NUM_{int(p['mosi'])}",
                 f"#define RG_GPIO_LCD_CLK         GPIO_NUM_{int(p['sclk'])}",
                 f"#define RG_GPIO_LCD_CS          GPIO_NUM_{int(p['cs'])}",
@@ -159,8 +197,6 @@ def generate_target_config_h(cfg: Dict[str, Any]) -> str:
             [
                 "// Display Driver: VGA 6-bit RGB222 (320x240)",
                 "#define RG_DISPLAY_TYPE_VGA     1",
-                "#define RG_SCREEN_WIDTH         320",
-                "#define RG_SCREEN_HEIGHT        240",
                 f"#define RG_GPIO_VGA_R0          GPIO_NUM_{int(p['r0'])}",
                 f"#define RG_GPIO_VGA_R1          GPIO_NUM_{int(p['r1'])}",
                 f"#define RG_GPIO_VGA_G0          GPIO_NUM_{int(p['g0'])}",
@@ -173,38 +209,67 @@ def generate_target_config_h(cfg: Dict[str, Any]) -> str:
             ]
         )
 
+    # Override Odroid-Go's default ADC/GPIO gamepad maps with user's exact wiring
+    lines.append("#undef RG_GAMEPAD_ADC_MAP")
     if joy_enabled:
+        vrx = int(joystick["vrx"])
+        vry = int(joystick["vry"])
+        dz_pct = int(joystick.get("deadzone", 15))
+        low_max = max(100, int(2048 * (1.0 - dz_pct / 100.0)))
+        high_min = min(3995, int(2048 * (1.0 + dz_pct / 100.0)))
+        vx_unit, vx_chan = ESP32_ADC_MAP[vrx]
+        vy_unit, vy_chan = ESP32_ADC_MAP[vry]
+        inv_x = bool(joystick.get("invert_x"))
+        inv_y = bool(joystick.get("invert_y"))
+
+        left_lo, left_hi = (high_min, 4096) if inv_x else (0, low_max)
+        right_lo, right_hi = (0, low_max) if inv_x else (high_min, 4096)
+        up_lo, up_hi = (high_min, 4096) if inv_y else (0, low_max)
+        down_lo, down_hi = (0, low_max) if inv_y else (high_min, 4096)
+
         lines.extend(
             [
-                "// Analog 2-Axis Joystick (KY-023 / ADC1)",
+                "// Analog 2-Axis Joystick (KY-023 / ADC)",
                 "#define RG_GAMEPAD_JOYSTICK     1",
-                f"#define RG_GPIO_JOY_X           GPIO_NUM_{int(joystick['vrx'])}",
-                f"#define RG_GPIO_JOY_Y           GPIO_NUM_{int(joystick['vry'])}",
-                (
-                    f"#define RG_GPIO_JOY_SW          GPIO_NUM_{int(joystick['sw'])}"
-                    if joystick.get("sw") is not None
-                    else "// #define RG_GPIO_JOY_SW       (unused)"
-                ),
-                f"#define RG_JOY_INVERT_X         {1 if joystick.get('invert_x') else 0}",
-                f"#define RG_JOY_INVERT_Y         {1 if joystick.get('invert_y') else 0}",
-                f"#define RG_JOY_DEADZONE_PCT     {int(joystick.get('deadzone', 15))}",
+                f"#define RG_GPIO_JOY_X           GPIO_NUM_{vrx}",
+                f"#define RG_GPIO_JOY_Y           GPIO_NUM_{vry}",
+                f"#define RG_JOY_DEADZONE_PCT     {dz_pct}",
+                "#define RG_GAMEPAD_ADC_MAP { \\",
+                f"    {{RG_KEY_UP,    {vy_unit}, {vy_chan}, ADC_ATTEN_DB_11, {up_lo}, {up_hi}}}, \\",
+                f"    {{RG_KEY_DOWN,  {vy_unit}, {vy_chan}, ADC_ATTEN_DB_11, {down_lo}, {down_hi}}}, \\",
+                f"    {{RG_KEY_LEFT,  {vx_unit}, {vx_chan}, ADC_ATTEN_DB_11, {left_lo}, {left_hi}}}, \\",
+                f"    {{RG_KEY_RIGHT, {vx_unit}, {vx_chan}, ADC_ATTEN_DB_11, {right_lo}, {right_hi}}}, \\",
+                "}",
                 "",
             ]
         )
 
-    lines.append("// Gamepad Button GPIO Mapping")
+    gpio_entries: List[str] = []
     for btn_key, btn in cfg.get("buttons", {}).items():
         if joy_enabled and btn_key in ("UP", "DOWN", "LEFT", "RIGHT"):
             continue
+        rg_key = RETRO_GO_KEY_MAP.get(btn_key)
+        if not rg_key:
+            continue
         gpio = int(btn["gpio"])
-        note = (
-            " // Input-only pin: external 10k pull-up required"
-            if gpio in INPUT_ONLY_GPIOS
-            else " // Internal pull-up enabled"
+        pullup = 0 if gpio in INPUT_ONLY_GPIOS else 1
+        gpio_entries.append(
+            f"    {{{rg_key:<14}, .num = GPIO_NUM_{gpio:<2}, .pullup = {pullup}, .level = 0}}, \\"
         )
-        lines.append(f"#define RG_GPIO_GAMEPAD_{btn_key:<7} GPIO_NUM_{gpio}{note}")
 
+    if joy_enabled and joystick.get("sw") is not None:
+        sw_gpio = int(joystick["sw"])
+        sw_pullup = 0 if sw_gpio in INPUT_ONLY_GPIOS else 1
+        gpio_entries.append(
+            f"    {{RG_KEY_OPTION , .num = GPIO_NUM_{sw_gpio:<2}, .pullup = {sw_pullup}, .level = 0}}, \\"
+        )
+
+    lines.append("#undef RG_GAMEPAD_GPIO_MAP")
+    lines.append("#define RG_GAMEPAD_GPIO_MAP { \\")
+    lines.extend(gpio_entries)
+    lines.append("}")
     lines.append("")
+
     lines.append("// Enabled Emulator Cores")
     for emu in cfg.get("emulators", []):
         lines.append(f"#define RG_ENABLE_CORE_{str(emu).upper()} 1")
