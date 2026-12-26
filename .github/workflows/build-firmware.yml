@@ -88,13 +88,15 @@ jobs:
             bash -lc '
               set -euo pipefail
               git config --global --add safe.directory /opt/retro-go
-              rm -rf /opt/retro-go/components/retro-go/targets/custom
-              cp -r /opt/retro-go/components/retro-go/targets/odroid-go /opt/retro-go/components/retro-go/targets/custom
-              cp /workspace/job/config/target_config.h /opt/retro-go/components/retro-go/targets/custom/config.h
-              cp /workspace/job/config/ui_assets.h /opt/retro-go/components/retro-go/targets/custom/ui_assets.h
+              TARGET_DIR="/opt/retro-go/components/retro-go/targets/odroid-go"
+              if [ ! -f "${TARGET_DIR}/base_config.h" ]; then
+                cp "${TARGET_DIR}/config.h" "${TARGET_DIR}/base_config.h"
+              fi
+              cp /workspace/job/config/target_config.h "${TARGET_DIR}/config.h"
+              cp /workspace/job/config/ui_assets.h "${TARGET_DIR}/ui_assets.h"
               cd /opt/retro-go
-              python3 rg_tool.py --target custom build-img launcher retro-core
-              IMG_FILE=$(ls -t retro-go_*custom*.img *.img 2>/dev/null | head -n 1)
+              python3 rg_tool.py --target odroid-go build-img launcher retro-core
+              IMG_FILE=$(ls -t retro-go_*odroid-go*.img *.img 2>/dev/null | head -n 1)
               if [ -z "${IMG_FILE}" ]; then
                 echo "ERROR: Built .img firmware file not found!" >&2
                 ls -la

@@ -8,12 +8,14 @@ import {
   EmulatorId,
   JoystickConfig,
   PowerSource,
+  SDCardConfig,
   ThemeId,
 } from '../types/builder';
 import {
   BUTTON_KEYS,
   DEFAULT_BUTTONS,
   DEFAULT_JOYSTICK,
+  DEFAULT_SD_CARD,
   ILI9341_DEFAULT_PINS,
   VGA_DEFAULT_PINS,
   findFreeAdc1Gpio,
@@ -50,6 +52,7 @@ interface BuilderStore {
   setPowerSource: (power: PowerSource) => void;
   setDisplayType: (type: DisplayType) => void;
   setDisplayPin: (pinKey: string, gpio: number) => void;
+  updateSdCard: (patch: Partial<SDCardConfig>) => void;
   toggleEmulator: (emu: EmulatorId) => void;
   setButtonGpio: (key: ButtonKey, gpio: number) => void;
   setButtonLabel: (key: ButtonKey, label: string) => void;
@@ -80,6 +83,7 @@ const initialConfig: BuilderConfig = {
     type: 'ILI9341',
     pins: { ...ILI9341_DEFAULT_PINS },
   },
+  sd_card: { ...DEFAULT_SD_CARD },
   emulators: ['nes', 'gb', 'sms'],
   joystick: { ...DEFAULT_JOYSTICK },
   buttons: structuredClone(DEFAULT_BUTTONS),
@@ -149,19 +153,42 @@ export const useBuilderStore = create<BuilderStore>((set, get) => ({
           type,
           pins: type === 'ILI9341' ? { ...ILI9341_DEFAULT_PINS } : { ...VGA_DEFAULT_PINS },
         },
+        sd_card:
+          type === 'VGA'
+            ? { ...s.config.sd_card, share_spi_with_lcd: false }
+            : { ...s.config.sd_card, share_spi_with_lcd: true, mosi: ILI9341_DEFAULT_PINS.mosi, sclk: ILI9341_DEFAULT_PINS.sclk },
       },
     })),
 
   setDisplayPin: (pinKey, gpio) =>
-    set((s) => ({
-      config: {
-        ...s.config,
-        display: {
-          ...s.config.display,
-          pins: { ...s.config.display.pins, [pinKey]: gpio },
+    set((s) => {
+      const nextDisplayPins = { ...s.config.display.pins, [pinKey]: gpio };
+      const nextSd = { ...s.config.sd_card };
+      if (s.config.display.type === 'ILI9341' && nextSd.share_spi_with_lcd) {
+        if (pinKey === 'mosi') nextSd.mosi = gpio;
+        if (pinKey === 'sclk') nextSd.sclk = gpio;
+      }
+      return {
+        config: {
+          ...s.config,
+          display: {
+            ...s.config.display,
+            pins: nextDisplayPins,
+          },
+          sd_card: nextSd,
         },
-      },
-    })),
+      };
+    }),
+
+  updateSdCard: (patch) =>
+    set((s) => {
+      const nextSd = { ...s.config.sd_card, ...patch };
+      if (s.config.display.type === 'ILI9341' && nextSd.share_spi_with_lcd) {
+        nextSd.mosi = s.config.display.pins.mosi;
+        nextSd.sclk = s.config.display.pins.sclk;
+      }
+      return { config: { ...s.config, sd_card: nextSd } };
+    }),
 
   toggleEmulator: (emu) =>
     set((s) => {
@@ -264,7 +291,15 @@ export const useBuilderStore = create<BuilderStore>((set, get) => ({
           err.code === 'DUPLICATE_GPIO' ? err.affectedTargets.slice(1) : err.affectedTargets;
 
         for (const target of targets) {
-          if (target.startsWith('joystick.')) {
+          if (target.startsWith('sd.')) {
+            const sdKey = target.replace('sd.', '') as 'cs' | 'miso' | 'mosi' | 'sclk';
+            const free = findFreeSafeGpio(next, sdKey !== 'miso');
+            if (free !== null) {
+              next.sd_card[sdKey] = free;
+              fixedAny = true;
+              break;
+            }
+          } else if (target.startsWith('joystick.')) {
             const jKey = target.replace('joystick.', '') as 'vrx' | 'vry' | 'sw';
             const free =
               jKey === 'sw' ? findFreeSafeGpio(next, false) : findFreeAdc1Gpio(next);

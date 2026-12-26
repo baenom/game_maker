@@ -49,6 +49,21 @@ export function generateTargetConfigHeader(config: BuilderConfig): string {
     );
   }
 
+  if (config.sd_card.enabled) {
+    const shareSpi = config.display.type === 'ILI9341' && config.sd_card.share_spi_with_lcd;
+    const sdMosi = shareSpi ? config.display.pins.mosi : config.sd_card.mosi;
+    const sdSclk = shareSpi ? config.display.pins.sclk : config.sd_card.sclk;
+    lines.push(
+      `// MicroSD Card (SPI — ${shareSpi ? 'Shared VSPI bus with LCD' : 'Dedicated SPI bus'})`,
+      `#define RG_STORAGE_SDSPI_HOST   ${shareSpi ? 'SPI3_HOST' : 'SPI2_HOST'}`,
+      `#define RG_GPIO_SDSPI_MISO      GPIO_NUM_${config.sd_card.miso}`,
+      `#define RG_GPIO_SDSPI_MOSI      GPIO_NUM_${sdMosi}`,
+      `#define RG_GPIO_SDSPI_CLK       GPIO_NUM_${sdSclk}`,
+      `#define RG_GPIO_SDSPI_CS        GPIO_NUM_${config.sd_card.cs}`,
+      ''
+    );
+  }
+
   if (config.joystick.enabled) {
     lines.push(
       '// Analog 2-Axis Joystick (KY-023 / ADC1)',

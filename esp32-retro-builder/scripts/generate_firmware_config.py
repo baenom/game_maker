@@ -67,6 +67,9 @@ def validate_config(cfg: Dict[str, Any]) -> List[str]:
     display = cfg.get("display", {})
     disp_type = display.get("type", "ILI9341")
     disp_pins = display.get("pins", {})
+    sd_card = cfg.get("sd_card") or {}
+    sd_enabled = bool(sd_card.get("enabled"))
+    share_spi = disp_type == "ILI9341" and sd_enabled and bool(sd_card.get("share_spi_with_lcd"))
     joystick = cfg.get("joystick") or {}
     joy_enabled = bool(joystick.get("enabled"))
     buttons = cfg.get("buttons", {})
@@ -84,6 +87,23 @@ def validate_config(cfg: Dict[str, Any]) -> List[str]:
             continue
         gpio = int(disp_pins[key])
         usage.setdefault(gpio, []).append((f"display.{key}", True))
+
+    if sd_enabled:
+        sd_specs = [
+            ("cs", True),
+            ("miso", False),
+            ("mosi", True),
+            ("sclk", True),
+        ]
+        for skey, req_out in sd_specs:
+            if share_spi and skey in ("mosi", "sclk"):
+                gpio = int(disp_pins[skey])
+            elif skey in sd_card:
+                gpio = int(sd_card[skey])
+            else:
+                errors.append(f"MicroSD 필수 핀 누락: {skey}")
+                continue
+            usage.setdefault(gpio, []).append((f"sd.{skey}", req_out))
 
     if joy_enabled:
         for axis in ("vrx", "vry"):
@@ -104,11 +124,19 @@ def validate_config(cfg: Dict[str, Any]) -> List[str]:
     for gpio, items in usage.items():
         if gpio in FLASH_BLOCKED_GPIOS:
             errors.append(f"GPIO {gpio}은(는) 내부 SPI 플래시 핀이므로 사용할 수 없습니다.")
-        if len(items) > 1:
-            names = ", ".join(x[0] for x in items)
-            errors.append(f"GPIO {gpio} 중복 할당 충돌: {names}")
+        target_names = [x[0] for x in items]
+        is_valid_spi_share = (
+            share_spi
+            and len(items) == 2
+            and (
+                ("display.mosi" in target_names and "sd.mosi" in target_names)
+                or ("display.sclk" in target_names and "sd.sclk" in target_names)
+            )
+        )
+        if len(items) > 1 and not is_valid_spi_share:
+            errors.append(f"GPIO {gpio} 중복 할당 충돌: {', '.join(target_names)}")
         if gpio in INPUT_ONLY_GPIOS and any(req_out for _, req_out in items):
-            errors.append(f"GPIO {gpio}은(는) 입력 전용 핀으로 디스플레이 출력에 사용할 수 없습니다.")
+            errors.append(f"GPIO {gpio}은(는) 입력 전용 핀으로 출력에 사용할 수 없습니다.")
 
     if not emulators:
         errors.append("최소 1개 이상의 에뮬레이터 코어를 선택해야 합니다.")
@@ -162,7 +190,7 @@ def generate_target_config_h(cfg: Dict[str, Any]) -> str:
         f" * Display: {disp_type}",
         " */",
         "#pragma once",
-        '#include "../odroid-go/config.h"',
+        '#include "base_config.h"',
         '#include "ui_assets.h"',
         "",
         "#undef RG_TARGET_NAME",
@@ -205,6 +233,31 @@ def generate_target_config_h(cfg: Dict[str, Any]) -> str:
                 f"#define RG_GPIO_VGA_B1          GPIO_NUM_{int(p['b1'])}",
                 f"#define RG_GPIO_VGA_HSYNC       GPIO_NUM_{int(p['hsync'])}",
                 f"#define RG_GPIO_VGA_VSYNC       GPIO_NUM_{int(p['vsync'])}",
+                "",
+            ]
+        )
+
+    # MicroSD Card SPI pin overrides
+    sd_card = cfg.get("sd_card") or {}
+    if sd_card.get("enabled"):
+        share_spi = disp_type == "ILI9341" and bool(sd_card.get("share_spi_with_lcd"))
+        sd_mosi = int(p["mosi"]) if share_spi else int(sd_card["mosi"])
+        sd_sclk = int(p["sclk"]) if share_spi else int(sd_card["sclk"])
+        sd_miso = int(sd_card["miso"])
+        sd_cs = int(sd_card["cs"])
+        lines.extend(
+            [
+                f"// MicroSD Card (SPI — {'Shared VSPI with LCD' if share_spi else 'Dedicated SPI'})",
+                "#undef RG_STORAGE_SDSPI_HOST",
+                "#undef RG_GPIO_SDSPI_MISO",
+                "#undef RG_GPIO_SDSPI_MOSI",
+                "#undef RG_GPIO_SDSPI_CLK",
+                "#undef RG_GPIO_SDSPI_CS",
+                f"#define RG_STORAGE_SDSPI_HOST   {'SPI3_HOST' if share_spi else 'SPI2_HOST'}",
+                f"#define RG_GPIO_SDSPI_MISO      GPIO_NUM_{sd_miso}",
+                f"#define RG_GPIO_SDSPI_MOSI      GPIO_NUM_{sd_mosi}",
+                f"#define RG_GPIO_SDSPI_CLK       GPIO_NUM_{sd_sclk}",
+                f"#define RG_GPIO_SDSPI_CS        GPIO_NUM_{sd_cs}",
                 "",
             ]
         )

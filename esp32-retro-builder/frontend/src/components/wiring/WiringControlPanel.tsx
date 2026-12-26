@@ -5,6 +5,7 @@ import {
   BatteryCharging,
   Cpu,
   Gamepad2,
+  HardDrive,
   Monitor,
   RotateCcw,
   Sparkles,
@@ -17,6 +18,7 @@ import {
   DISPLAY_PIN_META,
   INPUT_ONLY_GPIOS,
   JOYSTICK_WIRE_COLORS,
+  SD_PIN_META,
   STRAPPING_GPIOS,
   UART_GPIOS,
   getActiveButtonKeys,
@@ -31,6 +33,7 @@ export const WiringControlPanel: React.FC = () => {
     config,
     setDisplayType,
     setDisplayPin,
+    updateSdCard,
     setButtonGpio,
     setJoystickEnabled,
     updateJoystick,
@@ -205,6 +208,100 @@ export const WiringControlPanel: React.FC = () => {
             );
           })}
         </div>
+      </div>
+
+      {/* MicroSD Card Slot (SPI) Pin Mapping */}
+      <div className="rounded-2xl border border-[#2a2d36] bg-[#181a20] p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+            <HardDrive className="h-4 w-4 text-zinc-300" />
+            MicroSD 카드 슬롯 (ROM 저장소)
+          </div>
+          <label className="inline-flex items-center gap-1.5 text-xs text-zinc-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={config.sd_card.enabled}
+              onChange={(e) => updateSdCard({ enabled: e.target.checked })}
+              className="rounded border-slate-600 bg-slate-800"
+            />
+            사용
+          </label>
+        </div>
+
+        {config.sd_card.enabled && (
+          <>
+            {config.display.type === 'ILI9341' && (
+              <label className="flex items-center justify-between rounded-lg border border-[#2c303b] bg-[#14161b] px-3 py-2 text-xs text-zinc-300 cursor-pointer">
+                <span>ILI9341과 SPI 공유 (MOSI/SCLK 공유 · 핀 절약)</span>
+                <input
+                  type="checkbox"
+                  checked={config.sd_card.share_spi_with_lcd}
+                  onChange={(e) => updateSdCard({ share_spi_with_lcd: e.target.checked })}
+                  className="rounded border-slate-600 bg-slate-800"
+                />
+              </label>
+            )}
+
+            <div className="space-y-1.5">
+              {SD_PIN_META.map((sp) => {
+                const targetId = `sd.${sp.key}`;
+                const shareSpi = config.display.type === 'ILI9341' && config.sd_card.share_spi_with_lcd;
+                const isSharedPin = shareSpi && (sp.key === 'mosi' || sp.key === 'sclk');
+                const val = isSharedPin ? config.display.pins[sp.key] : config.sd_card[sp.key];
+                const isErr = validation.conflictingGpios.has(val) || (sp.requiresOutput && INPUT_ONLY_GPIOS.has(val));
+                const options = sp.requiresOutput ? outputSelectable : inputSelectable;
+
+                return (
+                  <div
+                    key={sp.key}
+                    onMouseEnter={() => setHoveredTarget(targetId)}
+                    onMouseLeave={() => setHoveredTarget(null)}
+                    onClick={() => setSelectedTarget(targetId)}
+                    className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 cursor-pointer ${
+                      isErr
+                        ? 'border-rose-500/60 bg-rose-950/30'
+                        : selectedTarget === targetId
+                        ? 'border-zinc-400 bg-[#242832]'
+                        : 'border-[#2a2d36] bg-[#14161b] hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: sp.color }} />
+                      <div className="truncate">
+                        <div className="text-xs font-semibold text-zinc-200">
+                          SD {sp.short}
+                          {isSharedPin && (
+                            <span className="ml-1.5 text-[10px] font-normal text-zinc-400">(LCD 공유)</span>
+                          )}
+                        </div>
+                        <div className="text-[10px] text-zinc-500 truncate">{sp.desc}</div>
+                      </div>
+                    </div>
+
+                    {isSharedPin ? (
+                      <span className="rounded-md border border-[#323642] bg-[#1e2129] px-2.5 py-1 text-xs font-mono text-zinc-300">
+                        GPIO {val}
+                      </span>
+                    ) : (
+                      <select
+                        value={val}
+                        onChange={(e) => updateSdCard({ [sp.key]: Number(e.target.value) })}
+                        onClick={(e) => e.stopPropagation()}
+                        className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-mono text-slate-100 focus:border-zinc-400 focus:outline-none max-w-[140px]"
+                      >
+                        {options.map((pin) => (
+                          <option key={pin.gpio} value={pin.gpio!}>
+                            {formatGpioOption(pin.gpio!, targetId)}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
       </div>
 
       {/* Control Input Mode & Button / Joystick GPIO Mapping */}

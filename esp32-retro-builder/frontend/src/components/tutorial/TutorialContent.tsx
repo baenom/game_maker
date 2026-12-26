@@ -17,6 +17,7 @@ import { useBuilderStore } from '../../store/useBuilderStore';
 import {
   DISPLAY_PIN_META,
   INPUT_ONLY_GPIOS,
+  SD_PIN_META,
   getActiveButtonKeys,
   validateBuilderConfig,
 } from '../../utils/gpioRules';
@@ -106,6 +107,16 @@ export const TutorialContent: React.FC<{ compact?: boolean }> = ({ compact = fal
             qty: '1세트',
             note: '6-bit RGB222 저항 래더 DAC 구성용',
           },
+      ...(config.sd_card.enabled
+        ? [
+            {
+              id: 'sdcard',
+              name: 'MicroSD 카드 리더 모듈 (SPI) + MicroSD 카드 (FAT32)',
+              qty: '1세트',
+              note: '게임 ROM 파일(/roms/nes, /roms/gb 등) 저장용 (3.3V 호환 모듈 권장)',
+            },
+          ]
+        : []),
       ...(config.joystick.enabled
         ? [
             {
@@ -157,7 +168,7 @@ export const TutorialContent: React.FC<{ compact?: boolean }> = ({ compact = fal
       });
     }
     return items;
-  }, [config.board_type, config.display.type, config.power_source, config.joystick.enabled, config.buttons, inputOnlyButtonsUsed]);
+  }, [config.board_type, config.display.type, config.power_source, config.sd_card.enabled, config.joystick.enabled, config.buttons, inputOnlyButtonsUsed]);
 
   const dynamicWiringChecklist = useMemo(() => {
     const rows: Array<{ id: string; group: string; from: string; to: string; note?: string }> = [
@@ -175,6 +186,29 @@ export const TutorialContent: React.FC<{ compact?: boolean }> = ({ compact = fal
         to: `ESP32 GPIO ${config.display.pins[dp.key]}`,
         note: dp.desc,
       })),
+      ...(config.sd_card.enabled
+        ? [
+            {
+              id: 'sd-pwr',
+              group: 'MicroSD',
+              from: 'MicroSD 모듈 VCC / GND',
+              to: 'ESP32 3V3 / GND',
+              note: '3.3V 전용 모듈은 3V3에 연결 (5V 레벨시프터 내장 모듈은 VIN 5V 확인)',
+            },
+            ...SD_PIN_META.map((sp) => {
+              const shareSpi = config.display.type === 'ILI9341' && config.sd_card.share_spi_with_lcd;
+              const isShared = shareSpi && (sp.key === 'mosi' || sp.key === 'sclk');
+              const gpio = isShared ? config.display.pins[sp.key] : config.sd_card[sp.key];
+              return {
+                id: `sd-${sp.key}`,
+                group: 'MicroSD',
+                from: sp.label,
+                to: `ESP32 GPIO ${gpio}`,
+                note: isShared ? 'ILI9341 LCD의 같은 핀과 병렬(Y분기) 연결' : sp.desc,
+              };
+            }),
+          ]
+        : []),
       ...(config.joystick.enabled
         ? [
             {
@@ -225,7 +259,7 @@ export const TutorialContent: React.FC<{ compact?: boolean }> = ({ compact = fal
       }),
     ];
     return rows;
-  }, [config.display, config.joystick, config.buttons, activeButtons, displayMeta]);
+  }, [config.display, config.sd_card, config.joystick, config.buttons, activeButtons, displayMeta]);
 
   const completedWireCount = dynamicWiringChecklist.filter((w) => checkedWires[w.id]).length;
 

@@ -78,11 +78,21 @@ export interface JoystickConfig {
   deadzone: number; // percentage 5~40
 }
 
+export interface SDCardConfig {
+  enabled: boolean;
+  share_spi_with_lcd: boolean;
+  mosi: number;
+  miso: number;
+  sclk: number;
+  cs: number;
+}
+
 export interface BuilderConfig {
   project_name: string;
   board_type: BoardType;
   power_source: PowerSource;
   display: DisplayConfig;
+  sd_card: SDCardConfig;
   emulators: EmulatorId[];
   joystick: JoystickConfig;
   buttons: Record<ButtonKey, ButtonConfig>;
@@ -112,7 +122,7 @@ export interface BoardPinDef {
 export interface GpioAssignment {
   targetId: string; // e.g. 'display.mosi' or 'button.UP'
   targetLabel: string;
-  kind: 'display' | 'button' | 'joystick';
+  kind: 'display' | 'button' | 'joystick' | 'sd';
   wireColor: string;
   requiresOutput: boolean;
 }

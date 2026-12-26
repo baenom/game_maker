@@ -8,6 +8,7 @@ import {
   FLASH_BLOCKED_GPIOS,
   INPUT_ONLY_GPIOS,
   JOYSTICK_WIRE_COLORS,
+  SD_PIN_META,
   getActiveButtonKeys,
   getBoardPins,
   validateBuilderConfig,
@@ -81,6 +82,7 @@ export const LiveWiringCanvas: React.FC = () => {
     setHoveredTarget,
     setSelectedTarget,
     setDisplayPin,
+    updateSdCard,
     setButtonGpio,
     setBoardType,
     setDisplayType,
@@ -117,17 +119,35 @@ export const LiveWiringCanvas: React.FC = () => {
     return p ? getBoardPinCoords(p, pinsPerSide) : { x: BOARD_X + 12, y: BOARD_Y + 520 };
   }, [boardPins, pinsPerSide]);
 
-  // Display module pin positions
+  // Display module pin positions (top-left: y=24..344)
   const displayMeta = DISPLAY_PIN_META[config.display.type];
   const displayPinPositions = useMemo(() => {
-    const startY = config.display.type === 'ILI9341' ? 170 : 126;
-    const gap = config.display.type === 'ILI9341' ? 32 : 29;
+    const startY = config.display.type === 'ILI9341' ? 124 : 92;
+    const gap = config.display.type === 'ILI9341' ? 30 : 28;
     return displayMeta.map((m, idx) => ({
       ...m,
       x: 312,
       y: startY + idx * gap,
     }));
   }, [config.display.type, displayMeta]);
+
+  // MicroSD card module pin positions (mid-left: y=360..532)
+  const sdPinPositions = useMemo(() => {
+    if (!config.sd_card.enabled) return [];
+    const shareSpi = config.display.type === 'ILI9341' && config.sd_card.share_spi_with_lcd;
+    return SD_PIN_META.map((m, idx) => ({
+      ...m,
+      gpio:
+        shareSpi && m.key === 'mosi'
+          ? config.display.pins.mosi
+          : shareSpi && m.key === 'sclk'
+          ? config.display.pins.sclk
+          : config.sd_card[m.key],
+      shared: shareSpi && (m.key === 'mosi' || m.key === 'sclk'),
+      x: 312,
+      y: 416 + idx * 27,
+    }));
+  }, [config.sd_card, config.display]);
 
   // Right side: Analog Joystick (optional) + Active Buttons
   const activeButtonKeys = useMemo(() => getActiveButtonKeys(config), [config]);
@@ -192,6 +212,33 @@ export const LiveWiringCanvas: React.FC = () => {
       });
     }
 
+    // MicroSD wires (when enabled)
+    for (const sp of sdPinPositions) {
+      const boardTarget = pinCoordByGpio.get(sp.gpio);
+      if (!boardTarget) continue;
+      const isErr =
+        validation.conflictingGpios.has(sp.gpio) ||
+        FLASH_BLOCKED_GPIOS.has(sp.gpio) ||
+        (sp.requiresOutput && INPUT_ONLY_GPIOS.has(sp.gpio));
+      const isWarning = !isErr && validation.warningGpios.has(sp.gpio);
+
+      list.push({
+        id: `wire-sd-${sp.key}`,
+        targetId: `sd.${sp.key}`,
+        targetLabel: `SD ${sp.short}`,
+        gpio: sp.gpio,
+        x1: sp.x,
+        y1: sp.y,
+        x2: boardTarget.x,
+        y2: boardTarget.y,
+        sourceSide: 'left',
+        boardSide: boardTarget.side,
+        color: sp.color,
+        isError: isErr,
+        isWarning,
+      });
+    }
+
     // Joystick wires (when enabled)
     for (const jp of joystickPinPositions) {
       if (jp.gpio === null) continue;
@@ -247,7 +294,7 @@ export const LiveWiringCanvas: React.FC = () => {
     }
 
     return list;
-  }, [config, displayPinPositions, joystickPinPositions, buttonPositions, pinCoordByGpio, validation]);
+  }, [config, displayPinPositions, sdPinPositions, joystickPinPositions, buttonPositions, pinCoordByGpio, validation]);
 
   const isWireHighlighted = (w: WireItem): boolean => {
     if (!hoveredTarget && !selectedTarget) return true;
@@ -270,6 +317,15 @@ export const LiveWiringCanvas: React.FC = () => {
       // Block input-only pin on display outputs
       if (INPUT_ONLY_GPIOS.has(pin.gpio)) return;
       setDisplayPin(key, pin.gpio);
+      setSelectedTarget(null);
+    } else if (selectedTarget.startsWith('sd.')) {
+      const key = selectedTarget.replace('sd.', '') as 'cs' | 'miso' | 'mosi' | 'sclk';
+      if (key !== 'miso' && INPUT_ONLY_GPIOS.has(pin.gpio)) return;
+      if (config.display.type === 'ILI9341' && config.sd_card.share_spi_with_lcd && (key === 'mosi' || key === 'sclk')) {
+        setDisplayPin(key, pin.gpio);
+      } else {
+        updateSdCard({ [key]: pin.gpio });
+      }
       setSelectedTarget(null);
     } else if (selectedTarget.startsWith('joystick.')) {
       const key = selectedTarget.replace('joystick.', '') as 'vrx' | 'vry' | 'sw';
@@ -437,6 +493,7 @@ export const LiveWiringCanvas: React.FC = () => {
       {/* Interactive Hint Bar */}
       {selectedTarget &&
         (selectedTarget.startsWith('display.') ||
+          selectedTarget.startsWith('sd.') ||
           selectedTarget.startsWith('button.') ||
           selectedTarget.startsWith('joystick.')) && (
         <div className="flex items-center justify-between bg-[#1b242c] border-b border-[#2e3e4d] px-4 py-2 text-xs text-sky-200">
@@ -480,19 +537,19 @@ export const LiveWiringCanvas: React.FC = () => {
           <g opacity={hoveredTarget && hoveredTarget !== 'power' ? 0.15 : 0.7}>
             {/* 5V/VIN Power Wire */}
             <path
-              d={`M 312 528 C 365 528, 370 ${vinPin.y}, ${vinPin.x} ${vinPin.y}`}
+              d={`M 312 628 C 365 628, 370 ${vinPin.y}, ${vinPin.x} ${vinPin.y}`}
               fill="none"
-              stroke={powerInfo.danger ? '#ef4444' : '#f43f5e'}
-              strokeWidth={powerInfo.danger ? 3.5 : 2.5}
+              stroke={powerInfo.danger ? '#c95d63' : '#b85c63'}
+              strokeWidth={powerInfo.danger ? 3.5 : 2.3}
               strokeDasharray={powerInfo.danger ? '6 4' : undefined}
               className={powerInfo.danger ? 'wire-pulse' : undefined}
             />
             {/* GND Wire */}
             <path
-              d={`M 312 572 C 365 572, 370 ${gndPin.y}, ${gndPin.x} ${gndPin.y}`}
+              d={`M 312 672 C 365 672, 370 ${gndPin.y}, ${gndPin.x} ${gndPin.y}`}
               fill="none"
               stroke="#64748b"
-              strokeWidth="2.5"
+              strokeWidth="2.3"
             />
           </g>
 
@@ -543,13 +600,13 @@ export const LiveWiringCanvas: React.FC = () => {
             })}
           </g>
 
-          {/* ================= LEFT: DISPLAY MODULE ================= */}
-          <g transform="translate(24, 34)">
+          {/* ================= LEFT TOP: DISPLAY MODULE ================= */}
+          <g transform="translate(24, 24)">
             <rect
               x="0"
               y="0"
               width="288"
-              height="386"
+              height="320"
               rx="14"
               fill={config.display.type === 'ILI9341' ? '#24181b' : '#181e26'}
               stroke={config.display.type === 'ILI9341' ? '#7a3542' : '#4a668a'}
@@ -557,12 +614,12 @@ export const LiveWiringCanvas: React.FC = () => {
             />
 
             {/* Module Header */}
-            <text x="16" y="26" fill="#f8fafc" fontSize="13" fontWeight="700">
+            <text x="16" y="24" fill="#f8fafc" fontSize="12.5" fontWeight="700">
               {config.display.type === 'ILI9341'
                 ? 'ILI9341 2.8" SPI TFT LCD'
                 : 'VGA D-Sub 15핀 + 저항 DAC'}
             </text>
-            <text x="16" y="44" fill="#94a3b8" fontSize="10.5">
+            <text x="16" y="40" fill="#94a3b8" fontSize="10">
               {config.display.type === 'ILI9341'
                 ? '320×240 RGB565 · 3.3V 로직'
                 : '6-bit RGB222 · 270Ω/510Ω 저항 래더'}
@@ -570,24 +627,24 @@ export const LiveWiringCanvas: React.FC = () => {
 
             {/* Visual preview graphic inside display module */}
             {config.display.type === 'ILI9341' ? (
-              <g transform="translate(16, 58)">
-                <rect width="160" height="114" rx="6" fill="#020617" stroke="#475569" strokeWidth="1.5" />
+              <g transform="translate(16, 54)">
+                <rect width="156" height="106" rx="6" fill="#0e1015" stroke="#3f4554" strokeWidth="1.5" />
                 {config.ui.backgroundPreviewUrl ? (
                   <image
                     href={config.ui.backgroundPreviewUrl}
                     x="4"
                     y="4"
-                    width="152"
-                    height="106"
+                    width="148"
+                    height="98"
                     preserveAspectRatio="xMidYMid slice"
                     opacity="0.65"
                   />
                 ) : (
-                  <rect x="4" y="4" width="152" height="106" rx="4" fill="#0f172a" />
+                  <rect x="4" y="4" width="148" height="98" rx="4" fill="#161920" />
                 )}
                 <text
-                  x="80"
-                  y="44"
+                  x="78"
+                  y="42"
                   textAnchor="middle"
                   fill={config.ui.accent_color}
                   fontSize="10"
@@ -595,45 +652,44 @@ export const LiveWiringCanvas: React.FC = () => {
                 >
                   {config.ui.title.slice(0, 14)}
                 </text>
-                <text x="80" y="64" textAnchor="middle" fill="#cbd5e1" fontSize="9">
+                <text x="78" y="60" textAnchor="middle" fill="#cbd5e1" fontSize="9">
                   {config.emulators.map((e) => e.toUpperCase()).join(' · ') || 'NO CORES'}
                 </text>
-                <text x="80" y="96" textAnchor="middle" fill="#64748b" fontSize="8">
+                <text x="78" y="90" textAnchor="middle" fill="#71717a" fontSize="8">
                   320 × 240 SPI
                 </text>
               </g>
             ) : (
-              <g transform="translate(16, 60)">
-                {/* D-Sub 15 Connector visual */}
+              <g transform="translate(16, 56)">
                 <path
-                  d="M 10 8 L 146 8 L 138 66 L 18 66 Z"
-                  fill="#1d4ed8"
-                  stroke="#93c5fd"
-                  strokeWidth="2"
+                  d="M 10 8 L 146 8 L 138 64 L 18 64 Z"
+                  fill="#243a5e"
+                  stroke="#7d98b5"
+                  strokeWidth="1.8"
                 />
                 {[0, 1, 2, 3, 4].map((i) => (
                   <g key={`vga-r1-${i}`}>
-                    <circle cx={34 + i * 22} cy={22} r="3.5" fill="#0f172a" stroke="#e2e8f0" />
-                    <circle cx={40 + i * 22} cy={37} r="3.5" fill="#0f172a" stroke="#e2e8f0" />
-                    <circle cx={34 + i * 22} cy={52} r="3.5" fill="#0f172a" stroke="#e2e8f0" />
+                    <circle cx={34 + i * 22} cy={21} r="3.2" fill="#12141a" stroke="#d4d4d8" />
+                    <circle cx={40 + i * 22} cy={36} r="3.2" fill="#12141a" stroke="#d4d4d8" />
+                    <circle cx={34 + i * 22} cy={50} r="3.2" fill="#12141a" stroke="#d4d4d8" />
                   </g>
                 ))}
-                <text x="78" y="84" textAnchor="middle" fill="#93c5fd" fontSize="9.5" fontWeight="600">
+                <text x="78" y="82" textAnchor="middle" fill="#a1a1aa" fontSize="9" fontWeight="600">
                   R/G/B: 270Ω(High) + 510Ω(Low)
                 </text>
-                <text x="78" y="99" textAnchor="middle" fill="#64748b" fontSize="8.5">
+                <text x="78" y="96" textAnchor="middle" fill="#71717a" fontSize="8.5">
                   Pin 13: HSYNC · Pin 14: VSYNC
                 </text>
               </g>
             )}
 
             {/* VCC / GND reference badges */}
-            <g transform="translate(16, 336)">
-              <rect width="120" height="34" rx="7" fill="#0f172a" stroke="#334155" />
-              <text x="10" y="15" fill="#fb7185" fontSize="9.5" fontWeight="700">
+            <g transform="translate(16, 272)">
+              <rect width="142" height="34" rx="6" fill="#14161b" stroke="#2f333e" />
+              <text x="10" y="15" fill="#d4d4d8" fontSize="9.5" fontWeight="700">
                 {config.display.type === 'ILI9341' ? 'VCC → ESP32 3V3' : 'GND → Pin 5,6,7,8,10'}
               </text>
-              <text x="10" y="28" fill="#94a3b8" fontSize="9">
+              <text x="10" y="28" fill="#8b929e" fontSize="9">
                 GND → 공통 접지
               </text>
             </g>
@@ -647,7 +703,7 @@ export const LiveWiringCanvas: React.FC = () => {
               const isErr =
                 validation.conflictingGpios.has(assignedGpio) ||
                 INPUT_ONLY_GPIOS.has(assignedGpio);
-              const localY = dp.y - 34;
+              const localY = dp.y - 24;
 
               return (
                 <g
@@ -662,7 +718,7 @@ export const LiveWiringCanvas: React.FC = () => {
                     width="96"
                     height="24"
                     rx="6"
-                    fill={isErr ? '#450a0a' : isSelected || isHovered ? '#1e293b' : '#0b1220'}
+                    fill={isErr ? '#3b151a' : isSelected || isHovered ? '#232732' : '#12141a'}
                     stroke={isErr ? '#c95d63' : isSelected ? '#a1a1aa' : dp.color}
                     strokeWidth={isSelected || isHovered || isErr ? 1.8 : 1}
                   />
@@ -676,8 +732,110 @@ export const LiveWiringCanvas: React.FC = () => {
                     cx="102"
                     cy="12"
                     r="5.5"
-                    fill={isErr ? '#ef4444' : dp.color}
-                    stroke="#020617"
+                    fill={isErr ? '#c95d63' : dp.color}
+                    stroke="#111317"
+                    strokeWidth="1.5"
+                  />
+                </g>
+              );
+            })}
+          </g>
+
+          {/* ================= LEFT MIDDLE: MICROSD CARD MODULE (SPI) ================= */}
+          <g transform="translate(24, 360)">
+            <rect
+              x="0"
+              y="0"
+              width="288"
+              height="172"
+              rx="14"
+              fill="#171a21"
+              stroke={config.sd_card.enabled ? '#4b5563' : '#262932'}
+              strokeWidth="1.8"
+              opacity={config.sd_card.enabled ? 1 : 0.45}
+            />
+            <text x="16" y="24" fill="#f4f4f5" fontSize="12.5" fontWeight="700">
+              MicroSD 카드 슬롯 (SPI)
+            </text>
+            <text x="16" y="40" fill="#a1a1aa" fontSize="9.5">
+              {!config.sd_card.enabled
+                ? '비활성화됨 (게임 ROM 저장소)'
+                : config.display.type === 'ILI9341' && config.sd_card.share_spi_with_lcd
+                ? 'LCD와 SPI 공유 (MOSI/SCLK 공유 · CS 분리)'
+                : '독립 SPI 버스 · FAT32 /roms/'}
+            </text>
+
+            {/* Matte MicroSD Card Icon */}
+            <g transform="translate(16, 54)">
+              <path
+                d="M 4 0 L 72 0 L 72 86 L 0 86 L 0 22 L 8 14 L 8 8 Z"
+                fill="#111317"
+                stroke="#4b5263"
+                strokeWidth="1.5"
+              />
+              <rect x="14" y="10" width="46" height="22" rx="2" fill="#272b36" />
+              <text x="37" y="25" textAnchor="middle" fill="#d4d4d8" fontSize="9.5" fontWeight="800">
+                microSD
+              </text>
+              <text x="37" y="54" textAnchor="middle" fill="#8b929e" fontSize="8.5" fontFamily="monospace">
+                FAT32
+              </text>
+              <text x="37" y="70" textAnchor="middle" fill="#6e9bc5" fontSize="8" fontFamily="monospace">
+                /roms/
+              </text>
+            </g>
+
+            <text x="16" y="158" fill="#8b929e" fontSize="9">
+              VCC → 3V3 · GND → 공통 GND
+            </text>
+
+            {/* SD Card Signal Pins */}
+            {sdPinPositions.map((sp) => {
+              const targetId = `sd.${sp.key}`;
+              const isSelected = selectedTarget === targetId;
+              const isHovered = hoveredTarget === targetId;
+              const isErr =
+                validation.conflictingGpios.has(sp.gpio) ||
+                (sp.requiresOutput && INPUT_ONLY_GPIOS.has(sp.gpio));
+              const localY = sp.y - 360;
+
+              return (
+                <g
+                  key={sp.key}
+                  transform={`translate(174, ${localY - 11})`}
+                  onMouseEnter={() => setHoveredTarget(targetId)}
+                  onMouseLeave={() => setHoveredTarget(null)}
+                  onClick={() => setSelectedTarget(isSelected ? null : targetId)}
+                  className="cursor-pointer"
+                >
+                  <rect
+                    width="108"
+                    height="22"
+                    rx="5"
+                    fill={isErr ? '#3b151a' : isSelected || isHovered ? '#232732' : '#12141a'}
+                    stroke={isErr ? '#c95d63' : isSelected ? '#a1a1aa' : sp.color}
+                    strokeWidth={isSelected || isHovered || isErr ? 1.8 : 1}
+                  />
+                  <text x="7" y="14.5" fill="#f4f4f5" fontSize="9.5" fontWeight="700">
+                    {sp.short}
+                    {sp.shared ? '*' : ''}
+                  </text>
+                  <text
+                    x="100"
+                    y="14.5"
+                    textAnchor="end"
+                    fill={isErr ? '#fca5a5' : '#a1a1aa'}
+                    fontSize="9.5"
+                    fontFamily="monospace"
+                  >
+                    IO{sp.gpio}
+                  </text>
+                  <circle
+                    cx="114"
+                    cy="11"
+                    r="5"
+                    fill={isErr ? '#c95d63' : sp.color}
+                    stroke="#111317"
                     strokeWidth="1.5"
                   />
                 </g>
@@ -687,7 +845,7 @@ export const LiveWiringCanvas: React.FC = () => {
 
           {/* ================= LEFT BOTTOM: POWER MODULE ================= */}
           <g
-            transform="translate(24, 448)"
+            transform="translate(24, 548)"
             onMouseEnter={() => setHoveredTarget('power')}
             onMouseLeave={() => setHoveredTarget(null)}
           >
@@ -695,34 +853,34 @@ export const LiveWiringCanvas: React.FC = () => {
               x="0"
               y="0"
               width="288"
-              height="182"
+              height="168"
               rx="14"
-              fill={powerInfo.danger ? '#2a0b10' : '#0c1627'}
+              fill={powerInfo.danger ? '#291518' : '#171a21'}
               stroke={powerInfo.color}
               strokeWidth={powerInfo.danger ? 2.2 : 1.5}
             />
-            <text x="16" y="28" fill="#f8fafc" fontSize="12.5" fontWeight="700">
+            <text x="16" y="26" fill="#f8fafc" fontSize="12" fontWeight="700">
               전원 공급 모듈 (Power)
             </text>
-            <rect x="206" y="13" width="68" height="20" rx="10" fill={powerInfo.color} opacity="0.2" />
-            <text x="240" y="26.5" textAnchor="middle" fill={powerInfo.color} fontSize="9.5" fontWeight="700">
+            <rect x="206" y="12" width="68" height="20" rx="6" fill={powerInfo.color} opacity="0.2" />
+            <text x="240" y="25.5" textAnchor="middle" fill={powerInfo.color} fontSize="9.5" fontWeight="700">
               {powerInfo.badge}
             </text>
 
-            <text x="16" y="54" fill="#e2e8f0" fontSize="11.5" fontWeight="600">
+            <text x="16" y="50" fill="#e2e8f0" fontSize="11" fontWeight="600">
               {powerInfo.title}
             </text>
-            <text x="16" y="73" fill={powerInfo.danger ? '#fca5a5' : '#94a3b8'} fontSize="10">
+            <text x="16" y="68" fill={powerInfo.danger ? '#fca5a5' : '#94a3b8'} fontSize="9.5">
               {powerInfo.voltage}
             </text>
 
             {powerInfo.danger && (
-              <g transform="translate(16, 86)">
-                <rect width="205" height="44" rx="8" fill="#450a0a" stroke="#ef4444" strokeWidth="1" />
-                <text x="10" y="18" fill="#fecaca" fontSize="9.5" fontWeight="700">
+              <g transform="translate(16, 82)">
+                <rect width="204" height="42" rx="6" fill="#3b151a" stroke="#c95d63" strokeWidth="1" />
+                <text x="10" y="17" fill="#fecaca" fontSize="9" fontWeight="700">
                   ⚠ 브라운아웃 & LDO 과열 경고
                 </text>
-                <text x="10" y="34" fill="#fca5a5" fontSize="8.8">
+                <text x="10" y="32" fill="#fca5a5" fontSize="8.5">
                   5V 벅 컨버터 또는 Li-Po 사용 권장
                 </text>
               </g>
@@ -730,18 +888,18 @@ export const LiveWiringCanvas: React.FC = () => {
 
             {/* +5V / GND output pads */}
             <g transform="translate(230, 68)">
-              <rect width="52" height="24" rx="5" fill="#450a0a" stroke="#f43f5e" />
+              <rect width="52" height="24" rx="5" fill="#33181c" stroke="#b85c63" />
               <text x="26" y="15.5" textAnchor="middle" fill="#fecdd3" fontSize="10" fontWeight="700">
                 +5V
               </text>
-              <circle cx="58" cy="12" r="5" fill="#f43f5e" stroke="#020617" strokeWidth="1.5" />
+              <circle cx="58" cy="12" r="5" fill="#b85c63" stroke="#111317" strokeWidth="1.5" />
             </g>
             <g transform="translate(230, 112)">
-              <rect width="52" height="24" rx="5" fill="#1e293b" stroke="#64748b" />
+              <rect width="52" height="24" rx="5" fill="#1e222b" stroke="#64748b" />
               <text x="26" y="15.5" textAnchor="middle" fill="#cbd5e1" fontSize="10" fontWeight="700">
                 GND
               </text>
-              <circle cx="58" cy="12" r="5" fill="#64748b" stroke="#020617" strokeWidth="1.5" />
+              <circle cx="58" cy="12" r="5" fill="#64748b" stroke="#111317" strokeWidth="1.5" />
             </g>
           </g>
 
@@ -912,11 +1070,17 @@ export const LiveWiringCanvas: React.FC = () => {
               const canAssignHere =
                 selectedTarget !== null &&
                 (selectedTarget.startsWith('display.') ||
+                  selectedTarget.startsWith('sd.') ||
                   selectedTarget.startsWith('button.') ||
                   selectedTarget.startsWith('joystick.')) &&
                 pin.gpio !== null &&
                 !isBlocked &&
                 !(selectedTarget.startsWith('display.') && INPUT_ONLY_GPIOS.has(pin.gpio)) &&
+                !(
+                  selectedTarget.startsWith('sd.') &&
+                  selectedTarget !== 'sd.miso' &&
+                  INPUT_ONLY_GPIOS.has(pin.gpio)
+                ) &&
                 !(
                   (selectedTarget === 'joystick.vrx' || selectedTarget === 'joystick.vry') &&
                   !ALL_ADC_GPIOS.has(pin.gpio)

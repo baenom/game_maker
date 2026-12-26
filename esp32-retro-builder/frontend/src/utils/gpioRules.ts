@@ -29,6 +29,29 @@ export const JOYSTICK_WIRE_COLORS = {
   sw: '#b07896',
 };
 
+export const SD_PIN_META: Array<{
+  key: 'cs' | 'miso' | 'mosi' | 'sclk';
+  short: string;
+  label: string;
+  color: string;
+  requiresOutput: boolean;
+  desc: string;
+}> = [
+  { key: 'cs', short: 'CS', label: 'SD CS (Chip Select)', color: '#c4a65a', requiresOutput: true, desc: 'SD 카드 선택 핀 (LCD CS와 반드시 분리)' },
+  { key: 'miso', short: 'MISO', label: 'SD MISO (DO)', color: '#7ea888', requiresOutput: false, desc: 'SD → ESP32 데이터 입력' },
+  { key: 'mosi', short: 'MOSI', label: 'SD MOSI (DI)', color: '#6ba3ad', requiresOutput: true, desc: 'ESP32 → SD 데이터 출력 (LCD와 공유 가능)' },
+  { key: 'sclk', short: 'SCLK', label: 'SD CLK (SCK)', color: '#9a7eb3', requiresOutput: true, desc: 'SPI 클럭 (LCD와 공유 가능)' },
+];
+
+export const DEFAULT_SD_CARD = {
+  enabled: true,
+  share_spi_with_lcd: true,
+  mosi: 23,
+  miso: 19,
+  sclk: 18,
+  cs: 17,
+};
+
 export const DEFAULT_JOYSTICK = {
   enabled: false,
   vrx: 34,
@@ -337,6 +360,29 @@ export function validateBuilderConfig(config: BuilderConfig): ValidationResult {
     gpioUsageMap[gpio].push(assignment);
   }
 
+  // 1b. Collect MicroSD card assignments (when enabled)
+  if (config.sd_card.enabled) {
+    const shareSpi = config.display.type === 'ILI9341' && config.sd_card.share_spi_with_lcd;
+    for (const sp of SD_PIN_META) {
+      const gpio =
+        shareSpi && sp.key === 'mosi'
+          ? config.display.pins.mosi
+          : shareSpi && sp.key === 'sclk'
+          ? config.display.pins.sclk
+          : config.sd_card[sp.key];
+      if (typeof gpio !== 'number') continue;
+      const assignment: GpioAssignment = {
+        targetId: `sd.${sp.key}`,
+        targetLabel: `SD ${sp.short}`,
+        kind: 'sd',
+        wireColor: sp.color,
+        requiresOutput: sp.requiresOutput,
+      };
+      if (!gpioUsageMap[gpio]) gpioUsageMap[gpio] = [];
+      gpioUsageMap[gpio].push(assignment);
+    }
+  }
+
   // 2. Collect joystick assignments (when enabled)
   if (config.joystick.enabled) {
     const joyPins: Array<{ key: 'vrx' | 'vry' | 'sw'; label: string; gpio: number | null; isAnalog: boolean }> = [
@@ -437,8 +483,15 @@ export function validateBuilderConfig(config: BuilderConfig): ValidationResult {
       });
     }
 
-    // Duplicate assignment
-    if (usages.length > 1) {
+    // Duplicate assignment (allow valid SPI bus sharing between ILI9341 & SD card on MOSI/SCLK)
+    const shareSpi = config.display.type === 'ILI9341' && config.sd_card.enabled && config.sd_card.share_spi_with_lcd;
+    const isValidSpiShare =
+      shareSpi &&
+      usages.length === 2 &&
+      ((targetIds.includes('display.mosi') && targetIds.includes('sd.mosi')) ||
+        (targetIds.includes('display.sclk') && targetIds.includes('sd.sclk')));
+
+    if (usages.length > 1 && !isValidSpiShare) {
       conflictingGpios.add(gpio);
       errors.push({
         id: `dup-${gpio}`,
@@ -455,9 +508,13 @@ export function validateBuilderConfig(config: BuilderConfig): ValidationResult {
     // Input-only pins
     if (INPUT_ONLY_GPIOS.has(gpio)) {
       const outputUsages = usages.filter((u) => u.requiresOutput);
-      // Analog VRX/VRY do NOT need pull-up resistors (potentiometer drives voltage directly)
+      // Analog VRX/VRY and SD MISO do NOT need pull-up resistors
       const digitalButtonUsages = usages.filter(
-        (u) => !u.requiresOutput && u.targetId !== 'joystick.vrx' && u.targetId !== 'joystick.vry'
+        (u) =>
+          !u.requiresOutput &&
+          u.targetId !== 'joystick.vrx' &&
+          u.targetId !== 'joystick.vry' &&
+          u.targetId !== 'sd.miso'
       );
 
       if (outputUsages.length > 0) {
@@ -604,11 +661,20 @@ export function toBackendConfigPayload(config: BuilderConfig) {
       label: b.label,
     };
   }
+  const shareSpi = config.display.type === 'ILI9341' && config.sd_card.share_spi_with_lcd;
   return {
     project_name: config.project_name,
     display: {
       type: config.display.type,
       pins: { ...config.display.pins },
+    },
+    sd_card: {
+      enabled: config.sd_card.enabled,
+      share_spi_with_lcd: shareSpi,
+      mosi: shareSpi ? config.display.pins.mosi : config.sd_card.mosi,
+      sclk: shareSpi ? config.display.pins.sclk : config.sd_card.sclk,
+      miso: config.sd_card.miso,
+      cs: config.sd_card.cs,
     },
     emulators: [...config.emulators],
     joystick: { ...config.joystick },

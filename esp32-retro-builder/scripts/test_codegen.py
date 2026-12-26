@@ -15,6 +15,14 @@ def run_tests():
             "type": "ILI9341",
             "pins": {"mosi": 23, "sclk": 18, "cs": 5, "dc": 21, "rst": 22, "bl": 4},
         },
+        "sd_card": {
+            "enabled": True,
+            "share_spi_with_lcd": True,
+            "mosi": 23,
+            "sclk": 18,
+            "miso": 19,
+            "cs": 17,
+        },
         "emulators": ["nes", "gb", "sms"],
         "joystick": {
             "enabled": True,
@@ -51,7 +59,10 @@ def run_tests():
         )
         assert "[OK]" in proc.stdout
         target_h = (out_dir / "config" / "target_config.h").read_text(encoding="utf-8")
+        assert '#include "base_config.h"' in target_h
         assert "#define RG_DISPLAY_TYPE_ILI9341 1" in target_h
+        assert "#define RG_GPIO_SDSPI_CS        GPIO_NUM_17" in target_h
+        assert "#define RG_GPIO_SDSPI_MISO      GPIO_NUM_19" in target_h
         assert "#define RG_GAMEPAD_JOYSTICK     1" in target_h
         assert "#define RG_GPIO_JOY_X           GPIO_NUM_34" in target_h
         assert "#define RG_JOY_DEADZONE_PCT     16" in target_h

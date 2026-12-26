@@ -7,6 +7,7 @@ import {
   ADC2_GPIOS,
   DISPLAY_PIN_META,
   INPUT_ONLY_GPIOS,
+  SD_PIN_META,
   STRAPPING_GPIOS,
   getActiveButtonKeys,
   validateBuilderConfig,
@@ -18,6 +19,7 @@ export const WiringWorkspace: React.FC = () => {
   const validation = useMemo(() => validateBuilderConfig(config), [config]);
   const displayMeta = DISPLAY_PIN_META[config.display.type];
   const activeButtons = useMemo(() => getActiveButtonKeys(config), [config]);
+  const sdPinCount = config.sd_card.enabled ? SD_PIN_META.length : 0;
   const joyPinCount = config.joystick.enabled ? (config.joystick.sw !== null ? 3 : 2) : 0;
 
   return (
@@ -34,7 +36,7 @@ export const WiringWorkspace: React.FC = () => {
             >
               <span className="inline-flex items-center gap-2">
                 <Table2 className="h-4 w-4 text-zinc-300" />
-                전체 배선 요약표 ({displayMeta.length + joyPinCount + activeButtons.length}개 신호선)
+                전체 배선 요약표 ({displayMeta.length + sdPinCount + joyPinCount + activeButtons.length}개 신호선)
               </span>
               {showTable ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
             </button>
@@ -77,6 +79,34 @@ export const WiringWorkspace: React.FC = () => {
                         </tr>
                       );
                     })}
+                    {config.sd_card.enabled &&
+                      SD_PIN_META.map((sp) => {
+                        const shareSpi = config.display.type === 'ILI9341' && config.sd_card.share_spi_with_lcd;
+                        const isShared = shareSpi && (sp.key === 'mosi' || sp.key === 'sclk');
+                        const gpio = isShared ? config.display.pins[sp.key] : config.sd_card[sp.key];
+                        const isErr = validation.conflictingGpios.has(gpio);
+                        return (
+                          <tr
+                            key={`row-sd-${sp.key}`}
+                            onMouseEnter={() => setHoveredTarget(`sd.${sp.key}`)}
+                            onMouseLeave={() => setHoveredTarget(null)}
+                            className="hover:bg-slate-800/40"
+                          >
+                            <td className="px-4 py-2 text-zinc-300 font-medium">MicroSD</td>
+                            <td className="px-4 py-2 font-semibold text-slate-200">{sp.label}</td>
+                            <td className="px-4 py-2 font-mono font-bold text-white">GPIO {gpio}</td>
+                            <td className="px-4 py-2">
+                              {isErr ? (
+                                <span className="text-rose-400 font-semibold">핀 충돌/오류</span>
+                              ) : isShared ? (
+                                <span className="text-zinc-300">정상 (ILI9341과 SPI 공유)</span>
+                              ) : (
+                                <span className="text-emerald-400">정상</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     {config.joystick.enabled && (
                       <>
                         {(
