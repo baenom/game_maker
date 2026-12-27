@@ -6,8 +6,16 @@ PORT="${PORT:-8090}"
 
 echo "=== [1/4] Frontend 빌드 (frontend/dist) ==="
 cd "${ROOT_DIR}/frontend"
-npm ci || npm install
-npm run build
+if command -v npm >/dev/null 2>&1; then
+  npm ci || npm install
+  npm run build
+elif command -v docker >/dev/null 2>&1; then
+  echo "호스트에 npm이 없어 node:20-alpine Docker로 프론트엔드를 빌드합니다..."
+  docker run --rm -v "${ROOT_DIR}/frontend:/app" -w /app node:20-alpine sh -c "npm ci && npm run build"
+else
+  echo "[ERR] npm과 docker가 모두 없습니다. Node.js 20 또는 Docker를 먼저 설치하세요." >&2
+  exit 1
+fi
 
 echo "=== [2/4] Backend Python 가상환경 및 패키지 설치 ==="
 cd "${ROOT_DIR}/backend"
