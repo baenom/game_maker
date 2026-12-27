@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import shutil
 import time
 import uuid
@@ -242,6 +243,9 @@ class BuildWorkerManager:
             )
 
             collected: List[str] = []
+            ninja_re = re.compile(r"^\[(\d+)/(\d+)\]")
+            phase_base = 35
+            phase_span = 25
             assert proc.stdout is not None
             while True:
                 line_bytes = await proc.stdout.readline()
@@ -249,17 +253,24 @@ class BuildWorkerManager:
                     break
                 line = line_bytes.decode("utf-8", errors="replace").rstrip()
                 collected.append(line)
-                if "Building app 'launcher'" in line:
+                if "Building app 'launcher'" in line or 'App "launcher"' in line:
+                    phase_base, phase_span = 35, 25
                     job.step = "ESP-IDF 컴파일 중: launcher 앱..."
-                    job.progress = 68
-                elif "Building app 'retro-core'" in line:
+                elif "Building app 'retro-core'" in line or 'App "retro-core"' in line:
+                    phase_base, phase_span = 62, 26
                     job.step = "ESP-IDF 컴파일 중: retro-core 에뮬레이터..."
-                    job.progress = 80
-                elif "=== Step: Packing ===" in line:
+                elif "=== Step: Packing ===" in line or "Building bootloader" in line:
+                    phase_base, phase_span = 90, 8
                     job.step = "부트로더 & 통합 펌웨어(.bin) 병합 중..."
-                    job.progress = 92
-                if len(job.logs) < 250:
-                    job.logs.append(line)
+                else:
+                    m = ninja_re.match(line)
+                    if m:
+                        cur, tot = int(m.group(1)), max(int(m.group(2)), 1)
+                        job.progress = min(98, phase_base + int((cur / tot) * phase_span))
+
+                job.logs.append(line)
+                if len(job.logs) > 250:
+                    job.logs = job.logs[-250:]
 
             await proc.wait()
             if proc.returncode != 0:
