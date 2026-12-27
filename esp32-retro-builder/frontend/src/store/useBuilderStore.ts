@@ -43,6 +43,7 @@ interface BuilderStore {
 
   // Config mutators
   setProjectName: (name: string) => void;
+  setWokwiCompat: (enabled: boolean) => void;
   setBoardType: (board: BoardType) => void;
   setPowerSource: (power: PowerSource) => void;
   setDisplayType: (type: DisplayType) => void;
@@ -72,6 +73,7 @@ interface BuilderStore {
 
 const initialConfig: BuilderConfig = {
   project_name: 'my-retro-handheld',
+  wokwi_compat: false,
   board_type: '30pin',
   power_source: 'lipo_tp4056',
   display: {
@@ -127,6 +129,9 @@ export const useBuilderStore = create<BuilderStore>((set, get) => ({
 
   setProjectName: (project_name) =>
     set((s) => ({ config: { ...s.config, project_name } })),
+
+  setWokwiCompat: (wokwi_compat) =>
+    set((s) => ({ config: { ...s.config, wokwi_compat } })),
 
   setBoardType: (board_type) =>
     set((s) => ({ config: { ...s.config, board_type } })),

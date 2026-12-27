@@ -89,6 +89,7 @@ def generate_target_config_h(config: BuilderConfig) -> str:
         f'#define RG_TARGET_NAME  "{_escape_c_str(config.project_name.upper())}"',
         f'#define RG_PROJECT_NAME "{_escape_c_str(config.project_name)}"',
         f'#define RG_UI_TITLE     "{_escape_c_str(config.ui.title)}"',
+        *(["#define RG_WOKWI_SAFE_SPI 1"] if config.wokwi_compat else []),
         "",
     ]
 

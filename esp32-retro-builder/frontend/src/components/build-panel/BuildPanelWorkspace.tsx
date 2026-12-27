@@ -2,7 +2,9 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertOctagon,
   AlertTriangle,
+  Check,
   CheckCircle2,
+  Copy,
   Cpu,
   Download,
   FileCode2,
@@ -31,6 +33,7 @@ import {
   generateTargetConfigHeader,
   generateUiAssetsHeader,
 } from '../../utils/codePreview';
+import { generateWokwiDiagramJson } from '../../utils/wokwiDiagram';
 
 export const BuildPanelWorkspace: React.FC = () => {
   const {
@@ -39,6 +42,7 @@ export const BuildPanelWorkspace: React.FC = () => {
     backendAvailable,
     dockerAvailable,
     setProjectName,
+    setWokwiCompat,
     toggleEmulator,
     autoFixConflicts,
     setBuildJob,
@@ -54,6 +58,7 @@ export const BuildPanelWorkspace: React.FC = () => {
   const [flashLogs, setFlashLogs] = useState<string[]>([]);
   const [loadedBinName, setLoadedBinName] = useState<string | null>(null);
   const [showJsonModal, setShowJsonModal] = useState(false);
+  const [copiedWokwi, setCopiedWokwi] = useState(false);
   const builtBinaryRef = useRef<Uint8Array | null>(null);
   const pollingAbortRef = useRef(false);
 
@@ -237,6 +242,13 @@ export const BuildPanelWorkspace: React.FC = () => {
     setFlashLogs([`[READY] 로컬 펌웨어 로드됨: ${file.name} (${file.size.toLocaleString()} bytes)`]);
   };
 
+  const handleCopyWokwiDiagram = async () => {
+    const json = generateWokwiDiagramJson(config);
+    await navigator.clipboard.writeText(json);
+    setCopiedWokwi(true);
+    setTimeout(() => setCopiedWokwi(false), 2000);
+  };
+
   const handleDownloadGeneratedHeader = (filename: string, content: string) => {
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -402,6 +414,32 @@ export const BuildPanelWorkspace: React.FC = () => {
                   </button>
                 </div>
               </div>
+            </div>
+
+            {/* Wokwi Simulation Compatibility Mode */}
+            <div className="rounded-lg border border-[#2c303b] bg-[#14161b] p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={config.wokwi_compat}
+                    onChange={(e) => setWokwiCompat(e.target.checked)}
+                    className="rounded border-slate-600 bg-slate-800"
+                  />
+                  Wokwi 시뮬레이션 호환 모드 (Non-DMA 폴링 SPI)
+                </label>
+                <button
+                  onClick={handleCopyWokwiDiagram}
+                  className="inline-flex items-center gap-1 rounded border border-[#343844] bg-[#20242d] px-2.5 py-1 text-[11px] font-semibold text-zinc-200 hover:bg-[#2a2f3b] transition"
+                  title="현재 핀맵 그대로 Wokwi diagram.json 탭에 붙여넣을 수 있게 복사합니다"
+                >
+                  {copiedWokwi ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                  {copiedWokwi ? 'diagram.json 복사됨!' : 'Wokwi diagram.json 복사'}
+                </button>
+              </div>
+              <p className="text-[11px] text-zinc-400 leading-relaxed">
+                Wokwi에서 `.bin`을 직접 시뮬레이션할 때 체크하세요 (SPI DMA 인터럽트 대신 안전한 동기 폴링 SPI를 사용해 워치독 재부팅을 방지합니다). 실제 ESP32 보드용 최고 성능 빌드 시에는 해제하세요.
+              </p>
             </div>
           </div>
 

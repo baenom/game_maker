@@ -144,6 +144,11 @@ class BuildWorkerManager:
         for rel in generated:
             job.logs.append(f"[GEN] {rel} 생성 완료")
 
+        if job.config.wokwi_compat:
+            wokwi_hdr = Path(__file__).parent / "ili9341_wokwi.h"
+            shutil.copyfile(wokwi_hdr, job_dir / "config" / "ili9341_wokwi.h")
+            job.logs.append("[WOKWI] Non-DMA 폴링 SPI ILI9341 호환 드라이버 적용됨")
+
         zip_path = job_dir / f"{job.config.project_name}-sources.zip"
         with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
             for rel in generated:
@@ -196,6 +201,15 @@ class BuildWorkerManager:
             job.logs.append(f"[DOCKER] 컨테이너 실행: {IDF_DOCKER_IMAGE} (ccache={display_cache_name})")
 
             # Reuse proven retro-go build flow (base_config.h override + odroid-go target + *.img copy)
+            wokwi_patch_cmd = (
+                'DISP_H=/opt/retro-go/components/retro-go/drivers/display/ili9341.h; '
+                'if [ ! -f "${DISP_H}.orig" ]; then cp "${DISP_H}" "${DISP_H}.orig"; fi; '
+                + (
+                    'cp /workspace/job/config/ili9341_wokwi.h "${DISP_H}"; '
+                    if job.config.wokwi_compat
+                    else 'cp "${DISP_H}.orig" "${DISP_H}"; '
+                )
+            )
             build_cmd = (
                 "set -euo pipefail; "
                 "git config --global --add safe.directory /opt/retro-go; "
@@ -206,7 +220,8 @@ class BuildWorkerManager:
                 '&& sed -i "s/^CONFIG_ESP_INT_WDT_TIMEOUT_MS=.*/CONFIG_ESP_INT_WDT_TIMEOUT_MS=2000/" "${TARGET_DIR}/sdkconfig" '
                 '|| echo "CONFIG_ESP_INT_WDT_TIMEOUT_MS=2000" >> "${TARGET_DIR}/sdkconfig"; '
                 'fi; '
-                'cp /workspace/job/config/target_config.h "${TARGET_DIR}/config.h"; '
+                + wokwi_patch_cmd
+                + 'cp /workspace/job/config/target_config.h "${TARGET_DIR}/config.h"; '
                 'cp /workspace/job/config/ui_assets.h "${TARGET_DIR}/ui_assets.h"; '
                 "cd /opt/retro-go; "
                 "rm -f *.img; "

@@ -89,6 +89,7 @@ export interface SDCardConfig {
 
 export interface BuilderConfig {
   project_name: string;
+  wokwi_compat: boolean;
   board_type: BoardType;
   power_source: PowerSource;
   display: DisplayConfig;

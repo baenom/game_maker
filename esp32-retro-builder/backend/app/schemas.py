@@ -73,6 +73,7 @@ class UIConfig(BaseModel):
 
 class BuilderConfig(BaseModel):
     project_name: str = Field(default="my-retro-handheld", min_length=1, max_length=40)
+    wokwi_compat: bool = False
     display: DisplayConfig
     sd_card: Optional[SDCardConfig] = None
     emulators: List[str] = Field(default_factory=lambda: ["nes", "gb", "sms"])

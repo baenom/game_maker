@@ -664,6 +664,7 @@ export function toBackendConfigPayload(config: BuilderConfig) {
   const shareSpi = config.display.type === 'ILI9341' && config.sd_card.share_spi_with_lcd;
   return {
     project_name: config.project_name,
+    wokwi_compat: config.wokwi_compat,
     display: {
       type: config.display.type,
       pins: { ...config.display.pins },
