@@ -8,7 +8,10 @@ services:
     ports:
       - "8090:8090"
     environment:
+      - BUILD_MODE=docker
       - MAX_CONCURRENT_BUILDS=1
+      - RETRO_DOCKER_CPUS=2
+      - RETRO_DOCKER_MEMORY=3g
       - RETRO_DOCKER_IMAGE=espressif/idf:v5.2
       - RETRO_BUILDS_DIR=/tmp/esp32_retro_builds
       - RETRO_ASSETS_DIR=/tmp/esp32_retro_assets

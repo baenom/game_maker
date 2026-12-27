@@ -19,6 +19,8 @@ BUILDS_ROOT = Path(os.environ.get("RETRO_BUILDS_DIR", "/tmp/esp32_retro_builds")
 ASSETS_ROOT = Path(os.environ.get("RETRO_ASSETS_DIR", "/tmp/esp32_retro_assets"))
 RETRO_GO_SRC = Path(os.environ.get("RETRO_GO_DIR", str(BUILDS_ROOT / "retro-go-src")))
 IDF_DOCKER_IMAGE = os.environ.get("RETRO_DOCKER_IMAGE", "espressif/idf:v5.2")
+DOCKER_CPUS = os.environ.get("RETRO_DOCKER_CPUS", "2")
+DOCKER_MEMORY = os.environ.get("RETRO_DOCKER_MEMORY", "3g")
 MAX_CONCURRENT_BUILDS = int(os.environ.get("MAX_CONCURRENT_BUILDS", "1"))
 BUILD_MODE = os.environ.get("BUILD_MODE", "auto")  # auto | docker | mock
 
@@ -153,17 +155,31 @@ class BuildWorkerManager:
         ccache_dir.mkdir(parents=True, exist_ok=True)
 
         use_docker = False
+        docker_err_msg = ""
         if self.docker_available():
             ping = await asyncio.create_subprocess_exec(
                 "docker",
                 "info",
-                stdout=asyncio.subprocess.DEVNULL,
-                stderr=asyncio.subprocess.DEVNULL,
+                "--format",
+                "{{.ServerVersion}}",
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.STDOUT,
             )
-            await ping.wait()
+            ping_out, _ = await ping.communicate()
             use_docker = ping.returncode == 0
             if not use_docker:
-                job.logs.append("[INFO] Docker 데몬에 연결할 수 없어 시뮬레이션 모드로 실행합니다.")
+                docker_err_msg = ping_out.decode("utf-8", errors="replace").strip()
+                job.logs.append(f"[ERR] docker info 실패: {docker_err_msg}")
+        elif BUILD_MODE == "docker":
+            docker_err_msg = "컨테이너 내부에 docker CLI가 없습니다."
+            job.logs.append(f"[ERR] {docker_err_msg}")
+
+        if not use_docker and BUILD_MODE == "docker":
+            job.status = "failed"
+            job.step = "Docker 데몬 연결 실패"
+            job.friendly_error = f"실제 ESP-IDF Docker 빌드를 실행할 수 없습니다: {docker_err_msg}"
+            job.finished_at = time.time()
+            return
 
         if use_docker:
             ok_repo = await self._ensure_retro_go_repo(job)
@@ -205,6 +221,8 @@ class BuildWorkerManager:
                 "docker",
                 "run",
                 "--rm",
+                f"--cpus={DOCKER_CPUS}",
+                f"--memory={DOCKER_MEMORY}",
                 "-v",
                 f"{job_dir}:/workspace/job",
                 "-v",
