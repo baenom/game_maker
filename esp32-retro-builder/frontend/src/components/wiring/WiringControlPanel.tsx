@@ -33,6 +33,7 @@ export const WiringControlPanel: React.FC = () => {
     config,
     setDisplayType,
     setDisplayPin,
+    setDisplayMadctl,
     updateSdCard,
     setButtonGpio,
     setJoystickEnabled,
@@ -162,6 +163,22 @@ export const WiringControlPanel: React.FC = () => {
             <div className="text-[10px] opacity-75">D-Sub 15핀 RGB · 8핀</div>
           </button>
         </div>
+
+        {config.display.type === 'ILI9341' && (
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-[#2c303b] bg-[#14161b] px-2.5 py-2 text-xs">
+            <span className="font-medium text-zinc-300">화면 방향 / 좌우 반전 보정</span>
+            <select
+              value={config.display.madctl || '0x28'}
+              onChange={(e) => setDisplayMadctl(e.target.value)}
+              className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-100 focus:border-zinc-400 focus:outline-none"
+            >
+              <option value="0x28">표준 가로 (0x28 · 일반 LCD / Wokwi)</option>
+              <option value="0xE8">180° 회전 (0xE8)</option>
+              <option value="0xA8">좌우 반전 패널용 (0xA8 · ODROID-GO)</option>
+              <option value="0x68">상하 반전 패널용 (0x68)</option>
+            </select>
+          </div>
+        )}
 
         <div className="space-y-2 pt-1">
           {displayMeta.map((dp) => {

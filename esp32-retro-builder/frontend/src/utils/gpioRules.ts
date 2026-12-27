@@ -668,6 +668,7 @@ export function toBackendConfigPayload(config: BuilderConfig) {
     display: {
       type: config.display.type,
       pins: { ...config.display.pins },
+      madctl: config.display.madctl || '0x28',
     },
     sd_card: {
       enabled: config.sd_card.enabled,

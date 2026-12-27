@@ -48,6 +48,7 @@ interface BuilderStore {
   setPowerSource: (power: PowerSource) => void;
   setDisplayType: (type: DisplayType) => void;
   setDisplayPin: (pinKey: string, gpio: number) => void;
+  setDisplayMadctl: (madctl: string) => void;
   updateSdCard: (patch: Partial<SDCardConfig>) => void;
   toggleEmulator: (emu: EmulatorId) => void;
   setButtonGpio: (key: ButtonKey, gpio: number) => void;
@@ -79,6 +80,7 @@ const initialConfig: BuilderConfig = {
   display: {
     type: 'ILI9341',
     pins: { ...ILI9341_DEFAULT_PINS },
+    madctl: '0x28',
   },
   sd_card: { ...DEFAULT_SD_CARD },
   emulators: ['nes', 'gb', 'sms'],
@@ -173,6 +175,14 @@ export const useBuilderStore = create<BuilderStore>((set, get) => ({
         },
       };
     }),
+
+  setDisplayMadctl: (madctl) =>
+    set((s) => ({
+      config: {
+        ...s.config,
+        display: { ...s.config.display, madctl },
+      },
+    })),
 
   updateSdCard: (patch) =>
     set((s) => {

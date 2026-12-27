@@ -37,6 +37,7 @@ MAX_4MB_USABLE_KB = 3840
 class DisplayConfig(BaseModel):
     type: Literal["ILI9341", "VGA"] = "ILI9341"
     pins: Dict[str, int]
+    madctl: str = Field(default="0x28", pattern=r"^0x[0-9A-Fa-f]{2}$")
 
 
 class SDCardConfig(BaseModel):

@@ -47,6 +47,7 @@ export type DisplayPins = Record<string, number>;
 export interface DisplayConfig {
   type: DisplayType;
   pins: DisplayPins;
+  madctl?: string;
 }
 
 export interface ButtonConfig {
