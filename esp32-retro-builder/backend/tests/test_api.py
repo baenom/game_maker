@@ -18,10 +18,10 @@ def sample_valid_config():
         },
         "sd_card": {
             "enabled": True,
-            "share_spi_with_lcd": True,
-            "mosi": 23,
-            "sclk": 18,
-            "miso": 19,
+            "share_spi_with_lcd": False,
+            "mosi": 13,
+            "sclk": 14,
+            "miso": 39,
             "cs": 17,
         },
         "joystick": {
@@ -36,10 +36,10 @@ def sample_valid_config():
         "emulators": ["nes", "gb", "sms"],
         "buttons": {
             "A": {"gpio": 27, "image_id": None, "label": "A"},
-            "B": {"gpio": 14, "image_id": None, "label": "B"},
-            "START": {"gpio": 13, "image_id": None, "label": "START"},
+            "B": {"gpio": 16, "image_id": None, "label": "B"},
+            "START": {"gpio": 19, "image_id": None, "label": "START"},
             "SELECT": {"gpio": 15, "image_id": None, "label": "SELECT"},
-            "MENU": {"gpio": 16, "image_id": None, "label": "MENU"},
+            "MENU": {"gpio": 2, "image_id": None, "label": "MENU"},
         },
         "ui": {
             "title": "친구들의 레트로 게임기",
@@ -81,6 +81,8 @@ def test_codegen_and_full_build_download():
     cfg = sample_valid_config()
     header = generate_target_config_h(BuilderConfig(**cfg))
     assert '#include "base_config.h"' in header
+    assert "#define RG_SCREEN_HOST          SPI3_HOST" in header
+    assert "#define RG_STORAGE_SDSPI_HOST   SPI2_HOST" in header
     assert "#define RG_GPIO_SDSPI_CS        GPIO_NUM_17" in header
     assert "#define RG_GAMEPAD_ADC_MAP" in header
 

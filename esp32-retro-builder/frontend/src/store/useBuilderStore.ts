@@ -145,7 +145,7 @@ export const useBuilderStore = create<BuilderStore>((set, get) => ({
         sd_card:
           type === 'VGA'
             ? { ...s.config.sd_card, share_spi_with_lcd: false }
-            : { ...s.config.sd_card, share_spi_with_lcd: true, mosi: ILI9341_DEFAULT_PINS.mosi, sclk: ILI9341_DEFAULT_PINS.sclk },
+            : { ...s.config.sd_card },
       },
     })),
 
@@ -175,6 +175,9 @@ export const useBuilderStore = create<BuilderStore>((set, get) => ({
       if (s.config.display.type === 'ILI9341' && nextSd.share_spi_with_lcd) {
         nextSd.mosi = s.config.display.pins.mosi;
         nextSd.sclk = s.config.display.pins.sclk;
+      } else if (patch.share_spi_with_lcd === false) {
+        if (nextSd.mosi === s.config.display.pins.mosi) nextSd.mosi = DEFAULT_SD_CARD.mosi;
+        if (nextSd.sclk === s.config.display.pins.sclk) nextSd.sclk = DEFAULT_SD_CARD.sclk;
       }
       return { config: { ...s.config, sd_card: nextSd } };
     }),

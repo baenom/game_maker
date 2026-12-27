@@ -45,10 +45,10 @@ export const SD_PIN_META: Array<{
 
 export const DEFAULT_SD_CARD = {
   enabled: true,
-  share_spi_with_lcd: true,
-  mosi: 23,
-  miso: 19,
-  sclk: 18,
+  share_spi_with_lcd: false,
+  mosi: 13,
+  miso: 39,
+  sclk: 14,
   cs: 17,
 };
 
@@ -136,10 +136,10 @@ export const DEFAULT_BUTTONS: Record<ButtonKey, ButtonConfig> = {
   LEFT: { gpio: 25, image_id: null, label: '왼쪽', previewUrl: null },
   RIGHT: { gpio: 26, image_id: null, label: '오른쪽', previewUrl: null },
   A: { gpio: 27, image_id: null, label: 'A', previewUrl: null },
-  B: { gpio: 14, image_id: null, label: 'B', previewUrl: null },
-  START: { gpio: 13, image_id: null, label: 'START', previewUrl: null },
+  B: { gpio: 16, image_id: null, label: 'B', previewUrl: null },
+  START: { gpio: 19, image_id: null, label: 'START', previewUrl: null },
   SELECT: { gpio: 15, image_id: null, label: 'SELECT', previewUrl: null },
-  MENU: { gpio: 16, image_id: null, label: 'MENU', previewUrl: null },
+  MENU: { gpio: 2, image_id: null, label: 'MENU', previewUrl: null },
 };
 
 export interface EmulatorMeta {

@@ -41,10 +41,10 @@ class DisplayConfig(BaseModel):
 
 class SDCardConfig(BaseModel):
     enabled: bool = True
-    share_spi_with_lcd: bool = True
-    mosi: int = Field(default=23, ge=0, le=39)
-    miso: int = Field(default=19, ge=0, le=39)
-    sclk: int = Field(default=18, ge=0, le=39)
+    share_spi_with_lcd: bool = False
+    mosi: int = Field(default=13, ge=0, le=39)
+    miso: int = Field(default=39, ge=0, le=39)
+    sclk: int = Field(default=14, ge=0, le=39)
     cs: int = Field(default=17, ge=0, le=39)
 
 
