@@ -160,23 +160,13 @@ export interface ValidationResult {
 
 export type BuildStatus = 'idle' | 'queued' | 'building' | 'done' | 'failed';
 
-export interface GithubStepInfo {
-  name: string;
-  status: string;
-  conclusion: string | null;
-  number: number;
-}
-
 export interface BuildJobState {
   jobId: string | null;
-  mode: 'github' | 'local';
+  mode: 'server' | 'local';
   status: BuildStatus;
   step: string;
   progress: number;
   logs: string[];
-  githubSteps: GithubStepInfo[];
-  runUrl: string | null;
-  releaseUrl: string | null;
   errorMessage: string | null;
   downloadUrl: string | null;
   sourcesUrl: string | null;

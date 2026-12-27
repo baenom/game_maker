@@ -1,0 +1,18 @@
+services:
+  retro-builder:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: esp32-retro-builder
+    restart: unless-stopped
+    ports:
+      - "8090:8090"
+    environment:
+      - MAX_CONCURRENT_BUILDS=1
+      - RETRO_DOCKER_IMAGE=espressif/idf:v5.2
+      - RETRO_BUILDS_DIR=/tmp/esp32_retro_builds
+      - RETRO_ASSETS_DIR=/tmp/esp32_retro_assets
+    volumes:
+      - /tmp/esp32_retro_builds:/tmp/esp32_retro_builds
+      - /tmp/esp32_retro_assets:/tmp/esp32_retro_assets
+      - /var/run/docker.sock:/var/run/docker.sock

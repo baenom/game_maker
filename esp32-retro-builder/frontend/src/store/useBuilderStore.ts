@@ -23,12 +23,6 @@ import {
   validateBuilderConfig,
 } from '../utils/gpioRules';
 
-import {
-  GithubRepoSettings,
-  loadGithubSettings,
-  saveGithubSettings,
-} from '../utils/githubActions';
-
 export type ActiveTab = 'wiring' | 'ui' | 'tutorial' | 'build';
 
 interface BuilderStore {
@@ -38,13 +32,14 @@ interface BuilderStore {
   hoveredTarget: string | null; // 'display.mosi' | 'button.UP' | 'gpio.23'
   selectedTarget: string | null;
   buildJob: BuildJobState;
-  githubSettings: GithubRepoSettings;
+  backendAvailable: boolean | null;
+  dockerAvailable: boolean;
 
   setActiveTab: (tab: ActiveTab) => void;
   setTutorialDrawerOpen: (open: boolean) => void;
   setHoveredTarget: (target: string | null) => void;
   setSelectedTarget: (target: string | null) => void;
-  updateGithubSettings: (patch: Partial<GithubRepoSettings>) => void;
+  setServerStatus: (backendAvailable: boolean, dockerAvailable?: boolean) => void;
 
   // Config mutators
   setProjectName: (name: string) => void;
@@ -100,14 +95,11 @@ const initialConfig: BuilderConfig = {
 
 const initialBuildJob: BuildJobState = {
   jobId: null,
-  mode: 'github',
+  mode: 'server',
   status: 'idle',
   step: '대기 중',
   progress: 0,
   logs: [],
-  githubSteps: [],
-  runUrl: null,
-  releaseUrl: null,
   errorMessage: null,
   downloadUrl: null,
   sourcesUrl: null,
@@ -123,18 +115,15 @@ export const useBuilderStore = create<BuilderStore>((set, get) => ({
   hoveredTarget: null,
   selectedTarget: null,
   buildJob: { ...initialBuildJob },
-  githubSettings: loadGithubSettings(),
+  backendAvailable: null,
+  dockerAvailable: false,
 
   setActiveTab: (activeTab) => set({ activeTab }),
   setTutorialDrawerOpen: (tutorialDrawerOpen) => set({ tutorialDrawerOpen }),
   setHoveredTarget: (hoveredTarget) => set({ hoveredTarget }),
   setSelectedTarget: (selectedTarget) => set({ selectedTarget }),
-  updateGithubSettings: (patch) =>
-    set((s) => {
-      const next = { ...s.githubSettings, ...patch };
-      saveGithubSettings(next);
-      return { githubSettings: next };
-    }),
+  setServerStatus: (backendAvailable, dockerAvailable = false) =>
+    set({ backendAvailable, dockerAvailable }),
 
   setProjectName: (project_name) =>
     set((s) => ({ config: { ...s.config, project_name } })),

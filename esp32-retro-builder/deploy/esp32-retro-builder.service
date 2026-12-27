@@ -1,0 +1,18 @@
+[Unit]
+Description=ESP32 Retro-Go No-Code Customizer & Builder (Frontend + Backend on :8090)
+After=network.target docker.service
+Wants=docker.service
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/game_maker/esp32-retro-builder/backend
+Environment=MAX_CONCURRENT_BUILDS=1
+Environment=RETRO_BUILDS_DIR=/var/tmp/esp32_retro_builds
+Environment=RETRO_ASSETS_DIR=/var/tmp/esp32_retro_assets
+ExecStart=/home/ubuntu/game_maker/esp32-retro-builder/backend/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8090
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

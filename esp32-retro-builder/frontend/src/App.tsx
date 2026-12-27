@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import {
   AlertOctagon,
   BookOpen,
@@ -28,13 +28,29 @@ export default function App() {
   const {
     config,
     activeTab,
-    githubSettings,
+    backendAvailable,
+    dockerAvailable,
     setActiveTab,
     setTutorialDrawerOpen,
+    setServerStatus,
   } = useBuilderStore();
 
   const validation = useMemo(() => validateBuilderConfig(config), [config]);
-  const ghConfigured = Boolean(githubSettings.repo.trim() && githubSettings.token.trim());
+
+  useEffect(() => {
+    let mounted = true;
+    fetch('/api/health')
+      .then((res) => (res.ok ? res.json() : Promise.reject()))
+      .then((data) => {
+        if (mounted) setServerStatus(true, Boolean(data?.docker_available));
+      })
+      .catch(() => {
+        if (mounted) setServerStatus(false, false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [setServerStatus]);
 
   return (
     <div className="min-h-screen bg-[#121316] text-zinc-100 flex flex-col">
@@ -79,14 +95,18 @@ export default function App() {
             <button
               onClick={() => setActiveTab('build')}
               className="hidden lg:inline-flex items-center gap-1.5 rounded-md border border-[#2c303a] bg-[#1c1f26] px-2.5 py-1 text-[11px] text-zinc-400 hover:text-zinc-200 transition"
-              title="백엔드 서버 없이 GitHub Actions로 펌웨어를 빌드합니다"
+              title="우분투 빌드 서버 연결 상태"
             >
               <span
                 className={`h-2 w-2 rounded-full ${
-                  ghConfigured ? 'bg-emerald-500' : 'bg-zinc-500'
+                  backendAvailable ? 'bg-emerald-500' : 'bg-amber-500'
                 }`}
               />
-              {ghConfigured ? 'GitHub Actions 연결됨' : 'GitHub Actions (서버리스)'}
+              {backendAvailable
+                ? dockerAvailable
+                  ? 'Ubuntu ESP-IDF 서버 연결됨'
+                  : 'Ubuntu API 연결됨 (시뮬레이션)'
+                : '로컬 모드 (서버 미연결)'}
             </button>
 
             <button

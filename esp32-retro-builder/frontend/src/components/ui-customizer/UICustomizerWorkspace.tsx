@@ -32,6 +32,7 @@ const ACCENT_PRESETS = ['#8EAEC8', '#D4D4D8', '#7AA88B', '#C4717A', '#C9A25B', '
 export const UICustomizerWorkspace: React.FC = () => {
   const {
     config,
+    backendAvailable,
     setUiTitle,
     setUiTheme,
     setUiAccentColor,
@@ -46,16 +47,35 @@ export const UICustomizerWorkspace: React.FC = () => {
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [showCodePreview, setShowCodePreview] = useState(false);
 
+  const uploadToServerIfAvailable = async (
+    file: File,
+    kind: 'background' | 'button'
+  ): Promise<string> => {
+    const fallbackId = `${kind}_${Date.now().toString(36)}`;
+    if (!backendAvailable) return fallbackId;
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      form.append('kind', kind);
+      const res = await fetch('/api/assets', { method: 'POST', body: form });
+      if (!res.ok) return fallbackId;
+      const data = await res.json();
+      return data.image_id || fallbackId;
+    } catch {
+      return fallbackId;
+    }
+  };
+
   const handleBackgroundUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      setUploadStatus('배경화면 320×240 리사이징 및 RGB565 변환 중...');
+      setUploadStatus('배경화면 320×240 리사이징 및 서버 업로드 중...');
       const processed = await processImageFile(file, 320, 240);
-      const imageId = `bg_${Date.now().toString(36)}`;
+      const imageId = await uploadToServerIfAvailable(file, 'background');
       setBgRgb565Url(processed.rgb565DataUrl);
       setUiBackground(imageId, processed.dataUrl);
-      setUploadStatus(`배경화면 적용 완료 (${processed.width}×${processed.height}, 브라우저 로컬 처리)`);
+      setUploadStatus(`배경화면 적용 완료 (${processed.width}×${processed.height}, ID: ${imageId})`);
     } catch {
       setUploadStatus('이미지 처리 중 오류가 발생했습니다. PNG/JPG 파일을 확인해주세요.');
     }
@@ -76,7 +96,7 @@ export const UICustomizerWorkspace: React.FC = () => {
     if (!file) return;
     try {
       const processed = await processImageFile(file, 96, 96);
-      const imageId = `btn_${key.toLowerCase()}_${Date.now().toString(36)}`;
+      const imageId = await uploadToServerIfAvailable(file, 'button');
       setButtonImage(key, imageId, processed.dataUrl);
       setUploadStatus(`버튼 ${key} 사진 매핑 완료! 배선도와 런처 미리보기에 즉시 반영되었습니다.`);
     } catch {

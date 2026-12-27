@@ -1,64 +1,59 @@
-# ESP32 Retro-Go No-Code Customizer & Builder (Serverless + GitHub Actions)
+# ESP32 Retro-Go No-Code Customizer & Builder (Ubuntu :8090 통합 서버)
 
-**백엔드 서버 없이(서버비 0원)** 100% 정적 웹 프론트엔드 + **GitHub Actions(무료 ESP-IDF Docker 빌더)** 조합으로 동작하는 ESP32 `retro-go` 레트로 게임기 노코드 커스터마이저입니다.
-
----
-
-## 디렉터리 구조
-
-```text
-esp32-retro-builder/
-├── .github/workflows/
-│   └── build-firmware.yml        # GitHub Actions ESP-IDF + ccache 펌웨어 빌더 & 릴리스 배포
-├── scripts/
-│   ├── generate_firmware_config.py  # BuilderConfig JSON -> target_config.h / ui_assets.h 생성
-│   └── test_codegen.py              # 코드 생성기 검증 테스트
-└── frontend/
-    ├── src/
-    │   ├── components/
-    │   │   ├── wiring/           # ESP32 30/38핀 SVG, ILI9341/VGA, 4방향/조이스틱 실시간 배선도
-    │   │   ├── ui-customizer/    # 배경화면 + 버튼 사진 매핑 & 실시간 런처 프리뷰
-    │   │   ├── tutorial/         # GPIO 안전 가이드 & 단계별 제작 튜토리얼
-    │   │   └── build-panel/      # GitHub Actions 원격 빌드 트리거 & Web Serial 플래셔
-    │   ├── store/                # BuilderConfig 전역 상태
-    │   └── utils/                # GPIO/ADC 검증, Canvas 리사이징, GitHub API 연동
-    └── vercel.json               # Vercel SPA 정적 배포 설정
-```
+프론트엔드(React + Vite)와 백엔드(FastAPI + ESP-IDF Docker 빌더)를 **우분투 서버 단일 포트(`8090`)**에서 한 번에 호스팅하는 ESP32 `retro-go` 레트로 게임기 노코드 빌더입니다.
 
 ---
 
-## 무료 배포 & GitHub Actions 연동 방법 (5분 완성)
+## 주요 기능
 
-### 1. GitHub 저장소에 푸시
-`esp32-retro-builder/` 폴더 내용(`.github/`, `scripts/`, `frontend/`)을 본인 GitHub 저장소 루트에 푸시합니다.
-
-### 2. 프론트엔드 무료 정적 배포 (Vercel 또는 Cloudflare Pages)
-- **Vercel / Cloudflare Pages**에서 저장소 연결
-- **Root Directory:** `frontend`
-- **Build Command:** `npm run build`
-- **Output Directory:** `dist`
-- 배포 완료 시 자동으로 `HTTPS` 주소가 발급되어 Chrome/Edge **Web Serial USB 플래싱**이 바로 동작합니다.
-
-### 3. GitHub Fine-grained PAT 발급 (웹에서 원클릭 빌드 실행용)
-1. GitHub → `Settings` → `Developer settings` → `Personal access tokens` → `Fine-grained tokens` → `Generate new token`
-2. **Repository access:** 해당 저장소만 선택
-3. **Permissions:**
-   - `Actions`: **Read and write**
-   - `Contents`: **Read-only**
-4. 발급된 토큰을 웹 앱 **[4. 코어 선택 & 펌웨어 빌드]** 탭에 입력하면 브라우저 `localStorage`에만 안전하게 저장됩니다.
-   *(토큰을 입력하기 싫다면 `[수동 실행용 config_b64 복사]` 버튼으로 GitHub Actions 웹 화면에서 직접 실행할 수도 있습니다.)*
-
-### 4. 빌드 완료 후 USB 플래싱
-1. GitHub Actions가 완료되면 웹 화면에 **완성 펌웨어(`.bin`) 다운로드** 버튼이 나타납니다.
-2. 내려받은 `.bin` 파일을 같은 화면의 **Web Serial 플래셔**에서 불러온 뒤, ESP32를 USB로 연결하고 **`USB 연결 후 ESP32에 바로 굽기`**를 누르면 끝!
+- **실시간 SVG 배선도:** ESP32 30/38핀, `ILI9341` / `VGA`, **MicroSD 카드 슬롯(SPI 버스 공유 지원)**, **4방향 버튼 / 2축 아날로그 조이스틱(KY-023 ADC)**, 전원 모듈 실시간 시각화 및 충돌/스트래핑/ADC 안전 가드레일.
+- **메인 UI & 버튼 사진 매핑:** 배경화면(`320×240`) + 버튼 사진(`96×96` → `32×32 RGB565`) 업로드 및 런처 실시간 프리뷰.
+- **내장형 GPIO 가이드 & 단계별 제작 튜토리얼:** 동적 부품 목록(BOM), 6V 직결 전원 경고, 개인화 배선 체크리스트.
+- **우분투 서버 직접 ESP-IDF 재빌드 (`:8090`):** `ducalex/retro-go` + `espressif/idf:v5.2` + `ccache` 증분 빌드로 `.bin` 및 소스 `.zip` 생성, 완료 시 Web Serial(`esptool-js`) 플래셔로 자동 로드.
 
 ---
 
-## 로컬 개발 실행
+## 우분투 서버 `8090` 포트 배포 방법
+
+### 방법 1. Docker Compose로 한 번에 올리기 (가장 추천)
+우분투 서버에서 아래 명령어만 실행하면 프론트엔드 빌드 + 백엔드 API + `8090` 포트 오픈이 한 번에 완료됩니다.
 
 ```bash
-cd frontend
-npm install
-npm run dev
+git clone https://github.com/baenom/game_maker.git
+cd game_maker/esp32-retro-builder
+
+# ESP-IDF 컴파일러 이미지 미리 받기 (최초 1회)
+docker pull espressif/idf:v5.2
+
+# 8090 포트로 프론트엔드 + 백엔드 통합 실행
+docker compose up -d --build
 ```
-브라우저에서 `http://localhost:5173` 접속.
+접속 주소: `http://<우분투-서버-IP>:8090` (API 문서: `http://<우분투-서버-IP>:8090/docs`)
+
+---
+
+### 방법 2. 우분투 호스트에서 직접 실행 (`systemd` 백그라운드 포함)
+Node.js 20+, Python 3.11+, Docker가 설치되어 있는 경우:
+
+```bash
+cd game_maker/esp32-retro-builder
+chmod +x deploy/run_ubuntu_8090.sh
+./deploy/run_ubuntu_8090.sh
+```
+
+서버 재부팅 후에도 자동 실행되게 하려면 `deploy/esp32-retro-builder.service` 안의 `User`와 경로를 본인 우분투 계정명에 맞춰 수정한 뒤 등록하세요:
+```bash
+sudo cp deploy/esp32-retro-builder.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now esp32-retro-builder
+sudo systemctl status esp32-retro-builder
+```
+
+---
+
+### 방화벽 & Web Serial HTTPS 참고
+- 우분투 방화벽(`ufw`) 사용 시 포트 열기:
+  ```bash
+  sudo ufw allow 8090/tcp
+  ```
+- **Web Serial USB 직접 플래싱**은 브라우저 보안 정책상 `localhost` 또는 **`HTTPS`** 주소에서만 활성화됩니다. (HTTP `http://<IP>:8090`에서도 `.bin` 빌드 및 다운로드는 정상 동작하며, 브라우저 직접 USB 굽기까지 쓰려면 도메인 + Nginx/Caddy HTTPS 리버스 프록시로 `127.0.0.1:8090`을 연결하세요.)
